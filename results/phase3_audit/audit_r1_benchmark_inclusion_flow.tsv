@@ -1,0 +1,5 @@
+benchmark	eligibility_rule	eligible_units	secondary_units	outcome_dependent_eligibility	notes
+ESCAPE-seq 50-HLA (oncogene driver genes)	>=6 assayed 9-mers & >=1 measured hit (E > 3.8)	49	50 HLA alleles -> 2,693 1000G genotypes	True	Human-cell engineered presentation assay (Shi et al. 2025)
+ESCAPE-seq 50-HLA (wild-type human genes)	>=6 assayed 9-mers & >=1 measured hit (E > 3.8)	48	50 HLA alleles -> 2,693 1000G genotypes	True	WT-only sensitivity (+1.64 pp, p = 0.072 at m = 4)
+PXD019643 multi-tissue MS (7 tissues)	8-mer training-disjoint vs NetMHCpan EL-positive archive (84.1% overlap excluded)	675	51 specimens across 13 typed donors (1,499 specimen-level obs; 5,277 global retained 9-mers)	False	Expression-decile matched vs random dense-universe decoys; consensus skin expression covariate
+IEDB viral CD8+ T-cell epitopes	Positive human class I 9-mer assays mapped to 12 reference viruses	79	4-rule budget-4 range: 27.6% - 30.5% (30.2% vs 30.5%, p = 0.654)	True	Viral proteins with >=1 IEDB-confirmed T-cell epitope

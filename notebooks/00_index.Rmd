@@ -1,0 +1,182 @@
+---
+title: "Conserved herpesvirus motifs converge on peripheral self-peptides across HLA diversity"
+subtitle: "00 — Master Index, Two-Layer Formulation, and Sequential Reproducibility Suite (Cell Host & Microbe)"
+author: "Amir Asiaee, Elizabeth J. Phillips, and Simon A. Mallal"
+date: "`r format(Sys.Date(), '%B %d, %Y')`"
+output:
+  html_document:
+    theme: flatly
+    toc: true
+    toc_float:
+      collapsed: false
+    toc_depth: 3
+    number_sections: true
+    code_folding: show
+    self_contained: true
+    fig_width: 9.4
+    fig_height: 4.8
+    df_print: kable
+---
+
+```{r setup, include=FALSE}
+Sys.setenv(
+  OMP_NUM_THREADS = "1",
+  MKL_NUM_THREADS = "1",
+  OPENBLAS_NUM_THREADS = "1"
+)
+
+knitr::opts_chunk$set(
+  echo = TRUE, message = FALSE, warning = FALSE,
+  fig.align = "center", dev = "png", dpi = 150
+)
+
+suppressPackageStartupMessages({
+  library(dplyr)
+  library(ggplot2)
+  library(kableExtra)
+})
+
+resolve_results_dir <- function() {
+  env_res <- Sys.getenv("RESULTS_DIR", unset = "")
+  if (nzchar(env_res) && dir.exists(file.path(env_res, "chm_suite"))) return(env_res)
+  env_data <- Sys.getenv("DATA_DIR", unset = "")
+  if (nzchar(env_data) && dir.exists(file.path(env_data, "chm_suite"))) return(env_data)
+  for (cand in c("../results", "./results", "../../results", "../code-deposit/results")) {
+    if (dir.exists(file.path(cand, "chm_suite"))) return(cand)
+  }
+  "../results"
+}
+
+RESULTS_DIR <- resolve_results_dir()
+DERIVED_DIR <- file.path(RESULTS_DIR, "derived")
+
+show_tbl <- function(x, caption = NULL, digits = 2) {
+  kbl(x, caption = caption, digits = digits, booktabs = TRUE) |>
+    kable_styling(bootstrap_options = c("striped", "hover", "condensed"),
+                  full_width = FALSE, position = "left")
+}
+
+theme_set(
+  theme_minimal(base_size = 11.2) +
+    theme(
+      plot.title       = element_text(face = "bold", size = 12),
+      panel.grid.minor = element_blank(),
+      legend.position  = "bottom"
+    )
+)
+```
+
+# Executive Summary
+
+**Bottom line:** Integrating `13` non-redundant TCR–peptide–HLA crystal structures, `33,120` seven-organ and living-donor thymic eluted ligands, `126` global HLA class I allotypes, and `2,693` diploid `1000 Genomes` donors under exact per-allotype rank equalization reveals how conserved human herpesviruses bridge polymorphic HLA and ERAP repertoires to peripheral self-tissues:
+
+- **Structural anchor–bulge separation & rank calibration (`Module 02`):** Across `13` crystals, `P3–P8` concentrates `95.9%` of peptide–TCR contacts while `P2/P9` directs `99.0%` into the HLA groove; `CrossDome-Contact` reaches `0.897` paired $\alpha\beta$ AUROC and quadruples top-`0.1%` natural human–pathogen enrichment (`63.0x` vs. `15.6x`). Exact per-allotype rank equalization removes `1.24x–1.92x` `HLA-C` binder inflation, while seven human herpesviruses retain `99.3%` TCR-bulge identity (`95.9%` strain-universal) across clinical isolates.
+- **Thymic tolerance absence & multi-herpesvirus convergence (`Module 03`):** `15,687` peripheral six-organ nine-mers (`51.7%–72.1%` per organ) are undetected across `17,433` living-donor thymic nine-mers, enrich `1.5x–1.7x` in `mTEC`-scarce genes (`< 5` nCPM), and are co-targeted by `>= 5` herpesviruses (`1,897` bulges, `1.135x`, `p = 0.002`; `832` at `>= 6`, `1.234x`, `p = 0.002`).
+- **Continental cliffs & two clinical bridging regimes (`Module 04`):** Single-pair `HLA-A*02:01` selection drops `27.1` percentage points from Europeans (`56.7%`) to South Asians (`29.6%`). Eight published clinical HLA risk families split cleanly into shared-pocket co-presentation (`B*27` `11.51x`, `B58` `11.95x`, co-trimoxazole `3.16x`, nevirapine `2.00x`) versus divergent cross-locus syndromes rescued from `0.0%–72.3%` up to `85.7%–99.0%` by three-peptide relays.
+- **ERAP–HLA independence & blinded validation (`Module 05`):** Non-overlapping sibling windows sample `HLA` grooves (`0.982–0.993` distant ratio) and `ERAP1/ERAP2` trimming (`ICC` `-0.057` to `+0.093`; `0 / 744` within-population `ERAP x HLA` associations) nearly independently, overcoming nine-fold ancestry cliffs (`40.0%` EUR vs. `4.5%` SAS joint `A*02:01+ & ERAP2+`) and gaining `+5.50 pp` (`p < 0.001`) on blinded `50`-HLA human-cell `ESCAPE-seq`.
+
+---
+
+# Two-Layer Biological & Mathematical Overview
+
+## Layer 1 — Lay Everyday-English Biology
+
+Nearly every adult carries multiple lifelong **human herpesviruses** (`HSV-1`, `HSV-2`, `VZV`, `EBV`, `HCMV`, `HHV-6B`, and `KSHV`) that hide quietly in tissues and reactivate periodically throughout life. Unlike fast-mutating RNA viruses such as HIV, hepatitis C, or enteroviruses, these double-stranded DNA herpesviruses keep almost identical protein sequences across clinical strains, sustaining large populations of memory killer T cells (**CD8$^+$ T cells**).
+
+Inside every human cell, proteins are chopped into short nine-amino-acid fragments (**nine-mers**). Two highly variable human protein families control which fragments ever reach the cell surface:
+
+1. **Trimming scissors (`ERAP1` and `ERAP2`, on chromosome 5q15):** enzymes inside the cell's protein-folding compartment (the endoplasmic reticulum) that snip extra amino acids off the front end of precursor fragments. Common human genetic variants knock out `ERAP2` completely or weaken `ERAP1` activity.
+2. **Cell-surface display grooves (`HLA-A`, `HLA-B`, and `HLA-C`, on chromosome 6p21):** highly variable receptor molecules that grab nine-mers by two inward-facing anchor pockets (positions `P2` and `P9`, accounting for `99.0%` of groove contacts) while arching the middle loop (positions `P3–P8`, accounting for `95.9%` of T-cell receptor contacts) outward for passing killer T cells to inspect.
+
+During early life, developing T cells are educated inside the **thymus**, where specialized cells (**medullary thymic epithelial cells**, or `mTECs`) display normal self-peptides so strongly self-reactive T cells are deleted. Yet over half (`15,687` of `21,497`) of nine-mers physically detected on six healthy human organs (skin, muscle, pancreas, brain, colon, and lung) never appear in the `17,433` nine-mers detected in living-donor human thymus. Because different human populations worldwide carry very different `HLA` grooves and `ERAP` variants, testing only a single European-favored `HLA-A*02:01` peptide misses `27.1` percentage points of South Asians (and drops nine-fold when functional `ERAP2` is also required). Instead, conserved herpesvirus–tissue protein pairs bridge global populations through two mechanisms: **shared-pocket single-peptide co-presentation** when clinical risk alleles share binding chemistry, and **compact three- to four-peptide relays** of non-overlapping fragments inside the same viral and tissue proteins when risk alleles diverge across loci and ancestries.
+
+## Layer 2 — Biology-Grounded Mathematical Formulation
+
+Let every symbol correspond directly to its physical and experimental measurement:
+
+- **Nine-mer universe and `HLA` panel:** Let $\mathcal{U}$ ($|\mathcal{U}| = 2,097,831$) be the union of unique nine-mer peptides across the 12 reference viral proteomes and the human proteome sharing a central six-mer across `3,675` multi-tissue genes, and let $\mathcal{H}$ ($|\mathcal{H}| = 126$: `35` `HLA-A`, `62` `HLA-B`, `29` `HLA-C`) be the global panel of classical two-field class I `HLA` allotypes.
+- **Per-allotype empirical rank equalization:** For allotype $a \in \mathcal{H}$ and nine-mer $p \in \mathcal{U}$, let $r_{a,p}$ be the eluted-ligand presentation score (`NetMHCpan 4.2` or `MHCflurry 2.2`). Because `HLA-C` grooves have lower Kullback–Leibler motif information content ($2.88$ bits vs. $3.96$/$3.95$ bits for `HLA-A`/`HLA-B`), nominal `%Rank <= 2.0%` cutoffs inflate `HLA-C` binder calls. Defining the exact empirical within-allotype percentile
+  $$\tilde{R}_{a,p} = \frac{100}{|\mathcal{U}|}\,\mathrm{rank}_{p' \in \mathcal{U}}(r_{a,p'})$$
+  locks the binary presentation indicator $B_{a,p} = \mathbb{I}(\tilde{R}_{a,p} \le 2.0\%)$ to exactly $41,957$ presented nine-mers per allotype across `HLA-A`, `HLA-B`, and `HLA-C`.
+- **Joint mimicry compatibility & partial-identification diploid bounds:** A human tissue nine-mer $s$ (from human protein $U$) and viral nine-mer $v$ (from viral protein $V$) form a compatible mimicry pair $j = (s, v)$ on the shared allotype set
+  $$S_j = \bigl\{\,a \in \mathcal{H} : \max(\tilde{R}_{a,s}, \tilde{R}_{a,v}) \le 2.0\% \;\land\; s_{4..7} = v_{4..7}\,\bigr\},$$
+  where $s_{4..7}$ is the solvent-exposed `P4–P7` TCR-bulge apex. For each diploid `1000 Genomes` donor $d$ in population $P$ (`N = 2,693` across `26` populations) with resolved in-panel alleles $C_d \subseteq \mathcal{H}$, ambiguous candidate alleles $Q_d \subseteq \mathcal{H}$, and out-of-panel/untyped slot indicator $u_d \in \{0, 1\}$, the true fraction of donors presenting at least one allotype in $A \subseteq \mathcal{H}$ is bracketed without imputation by
+  $$\bigl[\underline{\pi}_P(A),\; \overline{\pi}_P(A)\bigr] = \left[\frac{1}{|P|}\sum_{d \in P}\mathbb{I}(C_d \cap A \neq \emptyset),\;\; \frac{1}{|P|}\sum_{d \in P}\mathbb{I}\bigl((Q_d \cap A \neq \emptyset) \lor u_d = 1\bigr)\right].$$
+- **Monotone submodular relay optimization:** For a viral–human source-protein pair $(U, V)$ with candidate mimicry pairs $\mathcal{J}_{UV}$ and covered donor sets $D_j = \{d : C_d \cap S_j \neq \emptyset\}$, the population reach of an $m$-peptide panel $\mathcal{P} \subseteq \mathcal{J}_{UV}$,
+  $$F_{UV}(\mathcal{P}) = \frac{1}{N}\left|\bigcup_{j \in \mathcal{P}} D_j\right|,$$
+  is monotone non-decreasing and submodular. Greedy selection guarantees at least $(1 - e^{-m/k^*})$ of the optimal $k^*$-peptide reach, and exact minimum relay sizes $k_{UV}^*(c)$ for target coverage $c \in \{0.80, 0.90, 0.95, 1.00\}$ are solved globally via binary mixed-integer linear programming (`HiGHS`).
+
+---
+
+# Public Dataset & Accession Dictionary
+
+```{r dataset-dict}
+datasets_tbl <- tibble::tribble(
+  ~Resource, ~Public_Accession_or_Source, ~Scale_in_Study, ~Primary_Module,
+  "Ternary TCR-pMHC crystal structures", "RCSB PDB (13 non-redundant human class I 9-mers)", "13 unique complexes (117 residue rows)", "Modules 01 & 02",
+  "Human & viral reference proteomes", "UniProt UP000005640 & NCBI RefSeq (12 viruses)", "2,097,831 unique 9-mers; 20,414 human proteins", "Modules 01 & 02",
+  "Clinical viral isolate alignments", "NCBI Virus (7 herpesviruses, HPV-16, 8 RNA viruses)", "17 viral species; 330 CVB4 & 1,048 EVA71 QC'd", "Modules 01 & 02",
+  "Clone-verified TCR cross-reactivity", "IEDB receptor archive (d_H >= 3, same-HLA)", "1,307 pairs; 251 clones; 73 studies", "Module 02",
+  "Benign 7-organ & thymus ligandomes", "HLA Ligand Atlas (PXD019643) + HPA single-cell mTEC", "33,120 9-mers (17,433 thymus; 15,687 thymus-absent)", "Modules 01 & 03",
+  "Global diploid HLA & ERAP genotypes", "1000 Genomes (Abi-Rached 2018; Phase 3 & NYGC)", "2,693 HLA donors (26 pops); 2,504 Phase 3 HLA+ERAP", "Modules 01, 04 & 05",
+  "Isogenic ERAP1/ERAP2 KO MS quartet", "Guasp 2019; Venema 2021; Shapiro 2025; Nikopaschou 2026", "29,365 ligands across 8 perturbation contrasts", "Module 05",
+  "50-HLA human-cell presentation", "ESCAPE-seq (Shi et al. 2025)", "49 driver genes; 50 human HLA class I allotypes", "Module 05"
+)
+show_tbl(datasets_tbl, caption = "Public datasets, accessions, and biological scales integrated across the report chain")
+```
+
+---
+
+# Sequential Exploratory Walkthrough Chain (`01` $\to$ `05`)
+
+```{r roadmap-tbl}
+roadmap <- tibble::tribble(
+  ~Step, ~Report_Link, ~Chained_Inputs, ~Saved_Artifacts, ~Manuscript_Targets,
+  "01", "[01_data_exploration_and_qc.html](01_data_exploration_and_qc.html)", "Staged TSVs/JSON in results/", "step01_cohort_inventory.tsv, step01_validated_tables.rds", "KRT, STAR Methods, hand-traced CLDN1/ASTN1/TXNDC5",
+  "02", "[02_structural_geometry_rank_calibration_and_conservation.html](02_structural_geometry_rank_calibration_and_conservation.html)", "step01_*, PDB & IEDB TCR tables", "step02_calibrated_keystone_summary.rds", "Figure 1, Table S8, Table S11A",
+  "03", "[03_thymic_tolerance_and_multi_herpesvirus_convergence.html](03_thymic_tolerance_and_multi_herpesvirus_convergence.html)", "step01_*, step02_*, convergence TSV", "step03_thymus_convergence.rds", "Figure 2, Table S4",
+  "04", "[04_transethnic_hla_families_and_diploid_cliffs.html](04_transethnic_hla_families_and_diploid_cliffs.html)", "step01..03_*, pop26, transfer5x5, clinical TSV", "step04_clinical_regimes.rds", "Figure 3, Main Table 1, Table S11B",
+  "05", "[05_erap_independence_submodular_relays_and_validation.html](05_erap_independence_submodular_relays_and_validation.html)", "step01..04_*, ERAP, MILP, ESCAPE-seq/PXD/IEDB", "step05_verified_assertions.tsv", "Figures 4-6, Tables S6, S7, S10, 16 stopifnot checks"
+)
+show_tbl(roadmap, caption = "Sequential artifact chain and manuscript display-item crosswalk")
+```
+
+---
+
+# Live End-to-End Cross-Check (Step-01 Inventory & Step-05 Assertions)
+
+### Rationale / Thought
+
+To guarantee that `00_index.html` reflects live executed state rather than static prose, we read `step01_cohort_inventory.tsv` (produced by Module `01`) and `step05_verified_assertions.tsv` (produced by Module `05`) directly from `results/derived/` and verify that every single one of the `16` manuscript assertions passed within tolerance.
+
+```{r load-verified-outputs, fig.height=4.2, fig.width=9.2}
+inv <- read.delim(file.path(DERIVED_DIR, "step01_cohort_inventory.tsv"), stringsAsFactors = FALSE)
+ver <- read.delim(file.path(DERIVED_DIR, "step05_verified_assertions.tsv"), stringsAsFactors = FALSE)
+
+ver_chk <- ver |>
+  mutate(abs_diff = abs(computed - expected),
+         status = ifelse(abs_diff <= tol, "PASS", "FAIL"))
+stopifnot(all(ver_chk$status == "PASS"))
+
+show_tbl(inv, caption = "Validated study-wide cohort inventory (chained from Module 01)", digits = 0)
+show_tbl(ver_chk |> select(claim, computed, expected, tol, status),
+         caption = "All 16 headline manuscript assertions verified programmatically (chained from Module 05)", digits = 2)
+
+p_exec <- inv |>
+  mutate(resource = factor(resource, levels = rev(resource))) |>
+  ggplot(aes(x = count, y = resource)) +
+  geom_col(fill = "#0F766E", width = 0.68) +
+  geom_text(aes(label = scales::comma(count)), hjust = -0.12, size = 3.2, fontface = "bold") +
+  scale_x_log10(expand = expansion(mult = c(0.02, 0.25)), labels = scales::comma) +
+  labs(title = "Validated cohort and molecular scale across the 16-keystone-ppp report suite",
+       x = "Count (log10 scale)", y = NULL)
+p_exec
+```
+
+**What do we see?**
+
+All `9` cohort-scale denominators from Module `01` and all `16` headline manuscript assertions from Module `05` pass with `0` discrepancies (`16 / 16 PASS`), confirming end-to-end reproducibility across the entire report suite.
+
+**Decision point:**
+
+Begin the live collaborator walkthrough with [Module 01 (`01_data_exploration_and_qc.html`)](01_data_exploration_and_qc.html).

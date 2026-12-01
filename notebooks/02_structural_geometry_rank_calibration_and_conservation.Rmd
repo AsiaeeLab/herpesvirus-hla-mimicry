@@ -1,0 +1,291 @@
+---
+title: "02 — 3D Contact Geometry, Per-Allele Rank Equalization, and Herpesvirus Conservation"
+subtitle: "Conserved herpesvirus motifs converge on peripheral self-peptides across HLA diversity (Cell Host & Microbe)"
+author: "Amir Asiaee, Elizabeth J. Phillips, and Simon A. Mallal"
+date: "`r format(Sys.Date(), '%B %d, %Y')`"
+output:
+  html_document:
+    theme: flatly
+    toc: true
+    toc_float:
+      collapsed: false
+    toc_depth: 3
+    number_sections: true
+    code_folding: show
+    self_contained: true
+    fig_width: 9.6
+    fig_height: 6.4
+    df_print: kable
+---
+
+```{r setup, include=FALSE}
+Sys.setenv(
+  OMP_NUM_THREADS = "1",
+  MKL_NUM_THREADS = "1",
+  OPENBLAS_NUM_THREADS = "1"
+)
+
+knitr::opts_chunk$set(
+  echo = TRUE, message = FALSE, warning = FALSE,
+  fig.align = "center", dev = "png", dpi = 150
+)
+
+suppressPackageStartupMessages({
+  library(dplyr)
+  library(tidyr)
+  library(ggplot2)
+  library(patchwork)
+  library(jsonlite)
+  library(kableExtra)
+})
+
+resolve_results_dir <- function() {
+  env_res <- Sys.getenv("RESULTS_DIR", unset = "")
+  if (nzchar(env_res) && dir.exists(file.path(env_res, "chm_suite"))) return(env_res)
+  env_data <- Sys.getenv("DATA_DIR", unset = "")
+  if (nzchar(env_data) && dir.exists(file.path(env_data, "chm_suite"))) return(env_data)
+  for (cand in c("../results", "./results", "../../results", "../code-deposit/results")) {
+    if (dir.exists(file.path(cand, "chm_suite"))) return(cand)
+  }
+  "../results"
+}
+
+RESULTS_DIR <- resolve_results_dir()
+DERIVED_DIR <- file.path(RESULTS_DIR, "derived")
+
+show_tbl <- function(x, caption = NULL, digits = 3) {
+  kbl(x, caption = caption, digits = digits, booktabs = TRUE) |>
+    kable_styling(bootstrap_options = c("striped", "hover", "condensed"),
+                  full_width = FALSE, position = "left")
+}
+
+theme_set(
+  theme_minimal(base_size = 11) +
+    theme(
+      plot.title       = element_text(face = "bold", size = 11.5),
+      axis.title       = element_text(size = 10),
+      axis.text        = element_text(size = 9, color = "grey20"),
+      panel.grid.minor = element_blank(),
+      plot.tag         = element_text(face = "bold", size = 12)
+    )
+)
+```
+
+# Loading Step-01 State & Framing Result 1
+
+### Rationale / Thought
+
+In Module `01`, we audited all raw cohorts and uncovered a critical calibration trap: `HLA-C` carries lower motif information content (`2.88` bits vs. `3.96`/`3.95` bits for `HLA-A`/`HLA-B`), inflating nominal `<= 2.0%` binder calls by `1.24x` (`NetMHCpan`) to `1.92x` (`MHCflurry`). Here we load `step01_validated_tables.rds` and test the three structural and evolutionary pillars of **Result 1 (Figure 1, Table S8, and Table S11A)**:
+
+1. Does physical heavy-atom contact geometry across `13` non-redundant ternary crystals cleanly partition groove anchors (`P2`, `P9`) from the `TCR`-facing central bulge (`P3–P8`)?
+2. On clone-verified divergent human `TCR` pairs (`d_H >= 3`) restricted to the **exact same `HLA` allele**, does zero-weighting groove anchors (`CrossDome-Contact`) beat unweighted and full-length `BLOSUM62` baselines?
+3. Once `HLA-C` skew is removed via exact per-allotype rank equalization, how durable are herpesvirus mimicry windows across clinical isolates compared with acute and chronic RNA viruses?
+
+```{r load-step01}
+s01 <- readRDS(file.path(DERIVED_DIR, "step01_validated_tables.rds"))
+pdb_pos <- read.delim(file.path(RESULTS_DIR, "chm_suite", "pdb_3d_tcr_hla_contacts_by_position.tsv"),
+                      stringsAsFactors = FALSE)
+tcr_bench <- read.delim(file.path(RESULTS_DIR, "phase3_audit", "exp3d_verified_tcr_crossdome_benchmark.tsv"),
+                        stringsAsFactors = FALSE)
+master <- fromJSON(file.path(RESULTS_DIR, "chm_suite", "chm_master_summary.json"))
+
+cat("Loaded Step-01 bundle | pdb_pos:", nrow(pdb_pos), "x", ncol(pdb_pos),
+    "| tcr_bench:", nrow(tcr_bench), "x", ncol(tcr_bench), "\n")
+```
+
+**What do we see?**
+
+All Step-01 artifacts and the position-level PDB (`9` positions) and IEDB TCR benchmark (`4` verification tiers) tables load cleanly with zero missing values.
+
+**Decision point:**
+
+We inspect the position-by-position atomic contact profile (`P1–P9`) first to establish the exact physical weights that motivate `CrossDome-Contact`.
+
+---
+
+# Atomic Division of Labor Along the Nine-Mer Backbone (Figure 1A)
+
+### Rationale / Thought
+
+If `TCR` recognition and `HLA` groove anchoring overlapped heavily at the same peptide positions, decoupling groove specificity from cross-reactive recognition would be impossible. Let us inspect mean heavy-atom contacts (`< 4.5` Angstrom) at each position `P1` through `P9` across all `13` non-redundant human class I nine-mer crystal structures.
+
+```{r pdb-position-table}
+show_tbl(pdb_pos, caption = "Mean HLA groove vs. TCR heavy-atom contacts across peptide positions P1-P9 (13 non-redundant crystals)")
+
+p3_p8_share <- master$module_1a_pdb_3d_contacts$p3_p8_share_of_all_tcr_contacts * 100
+p4_p8_share <- master$module_1a_pdb_3d_contacts$p4_p8_share_of_all_tcr_contacts * 100
+p2_p9_tcr   <- master$module_1a_pdb_3d_contacts$p2_p9_share_of_all_tcr_contacts * 100
+p2_p9_groove <- master$module_1a_pdb_3d_contacts$p2_p9_hla_vs_total_contact_fraction * 100
+cat(sprintf("P3-P8 share of pooled TCR contacts: %.1f%% (P4-P8: %.1f%%)\n", p3_p8_share, p4_p8_share))
+cat(sprintf("P2/P9 share of pooled TCR contacts: %.1f%% | P2/P9 HLA groove fraction: %.1f%%\n", p2_p9_tcr, p2_p9_groove))
+```
+
+**What do we see?**
+
+Peptide–TCR contacts peak sharply on the solvent-exposed central bulge at `P4` (`29.5` mean TCR vs. `7.4` HLA contacts), `P5` (`25.2` vs. `17.5`), and `P8` (`19.5` vs. `25.7`), with `P3–P8` accounting for **`95.9%`** of all pooled peptide–TCR contacts (`93.3%` on `P4–P8`). Conversely, primary anchor positions `P2` (`61.3` HLA vs. `1.1` TCR) and `P9` (`69.8` HLA vs. `0.2` TCR) contribute only **`1.3%`** of TCR contacts while directing **`99.0%`** of their heavy-atom contacts into polymorphic HLA groove pockets.
+
+**Decision point:**
+
+This structural separation predicts that functional TCR cross-reactivity between sequence-divergent peptides (`d_H >= 3`) on the *same* HLA allotype should depend on central-bulge physicochemical similarity rather than shared anchor residues. We test this directly on clone-verified IEDB receptors next.
+
+---
+
+# Clone-Verified Same-HLA `TCR` Cross-Recognition (Figure 1B & Table S8)
+
+### Rationale / Thought
+
+A subtle confounder plagues naive TCR cross-reactivity benchmarks: when background negative pairs are sampled across *different* HLA allotypes, full-length `BLOSUM62` appears artificially strong (`3.93x` anchor enrichment) simply because two peptides recognized by the same TCR must bind the same HLA groove. Matching background pairs on the **exact same classical two-field HLA allotype** removes that anchor shortcut (`1.47x` residual anchor enrichment) and tests whether central-bulge weighting (`CrossDome-Contact`, zero weight on `P1/P2/P9`) genuinely improves discrimination.
+
+```{r tcr-table}
+show_tbl(
+  tcr_bench |>
+    select(tier, n_positive_pairs, n_unique_clones, n_unique_studies,
+           auroc_full_blosum, auroc_central_blosum, auroc_crossdome_unweighted, auroc_crossdome_contact,
+           enrichment_at_0p1pct_fpr_crossdome_unweighted, enrichment_at_0p1pct_fpr_crossdome_contact),
+  caption = "Clone-verified human class I TCR cross-recognition benchmark (same-HLA background, d_H >= 3)"
+)
+```
+
+**What do we see?**
+
+Once background pairs are matched on identical HLA restriction, central-bulge contact weighting wins across every single verified receptor tier: `CrossDome-Contact` reaches **`0.897` AUROC** on `833` paired-chain `CDR3ab` pairs (`101` clones) and **`0.829` AUROC** on `711` natural-organism `CDR3b` pairs (vs. `0.814` and `0.703` for full-length `BLOSUM62`). Most strikingly, on the `127` natural human–pathogen cross-reactive pairs (`50` clones across `31` studies), zeroing out `P1/P2/P9` groove anchors reaches `0.761` AUROC and **quadruples top-`0.1%` same-HLA tail enrichment from `15.6x` to `63.0x`** (capturing `8 / 127` pairs at `0.1%` FPR).
+
+**Decision point:**
+
+With central-bulge mimicry validated both structurally (`95.9%` TCR contacts) and functionally (`63.0x` tail enrichment), we now resolve the `HLA-C` binder inflation uncovered in Module `01` via exact per-allotype empirical rank equalization.
+
+---
+
+# Per-Allele Empirical Rank Equalization Across `126` Allotypes (Figure 1C & Table S11A)
+
+### Rationale / Thought
+
+For each allotype $a \in \{1, \dots, 126\}$, we replace the nominal predictor cutoff with the exact empirical top-`2.0%` quantile across all `2,097,831` nine-mers ($\tilde{R}_{a,p} \le 2.0\%$), locking every `HLA-A`, `HLA-B`, and `HLA-C` allotype to exactly `41,957` binders. Let us compare raw versus equalized call rates and record the exact nominal `%Rank` cutoffs required by each locus.
+
+```{r rank-eq-check}
+eq_summary <- s01$hla_eq |>
+  group_by(predictor, locus) |>
+  summarise(
+    n_alleles = n(),
+    mean_kl_bits = mean(kl_specificity_bits),
+    mean_raw_rate_pct = mean(raw_binder_rate_pct),
+    mean_raw_binders = mean(raw_binders_le_2pct),
+    mean_eq_raw_cutoff = mean(equalized_raw_rank_cutoff),
+    equalized_binders = first(equalized_binders_top_2pct),
+    .groups = "drop"
+  )
+show_tbl(eq_summary, caption = "Uncalibrated vs. per-allele rank-equalized binder rates across 126 allotypes (Table S11A)")
+
+cat(sprintf(
+  "Equalized joint pairs: NetMHCpan = %s (%s sources); MHCflurry = %s\n",
+  format(master$module_1b_rank_equalization_netmhcpan$n_equalized_joint_pairs, big.mark = ","),
+  format(master$module_1b_rank_equalization_netmhcpan$n_equalized_sources, big.mark = ","),
+  format(master$module_1b_rank_equalization_mhcflurry$n_equalized_joint_pairs, big.mark = ",")
+))
+```
+
+**What do we see?**
+
+Exact per-allotype rank equalization forces `HLA-C` to meet a much stricter nominal cutoff (`0.61%` mean nominal `%Rank` in NetMHCpan and `0.29%` in MHCflurry) than `HLA-A` (`0.98%` and `0.69%`), completely eliminating the `1.24x` (`NetMHCpan`) and `1.92x` (`MHCflurry`) `HLA-C/HLA-B` binder inflation. Under this balanced `41,957`-binder-per-allotype screen, we retain `161,355` human–viral nine-mer mimicry pairs across `155,475` source-protein pairs in NetMHCpan (`139,323` pairs in MHCflurry).
+
+**Decision point:**
+
+We now assemble all four panels of Manuscript Figure 1 (`A–D`) to visually verify structural separation, functional TCR discrimination, rank equalization, and clinical isolate conservation across persistent herpesviruses versus drifting RNA viruses.
+
+---
+
+# Multi-Panel Reproduction of Manuscript Figure 1
+
+### Rationale / Thought
+
+Combining Panels `A–D` into a single publication layout verifies that every number, axis scale, and visual contrast in Figure 1 reproduces directly from our staged tables without off-camera scripts.
+
+```{r fig1-repro, fig.height=6.8, fig.width=9.6}
+pdb_long <- pdb_pos |>
+  select(position, `HLA groove (<4.5 A)` = mean_hla_contacts, `TCR ab (<4.5 A)` = mean_tcr_contacts) |>
+  pivot_longer(-position, names_to = "partner", values_to = "contacts")
+
+pA <- ggplot(pdb_long, aes(x = factor(position, labels = paste0("P", 1:9)), y = contacts, fill = partner)) +
+  annotate("rect", xmin = 2.5, xmax = 8.5, ymin = 0, ymax = 76, fill = "#DBEAFE", alpha = 0.45) +
+  geom_col(position = position_dodge(width = 0.76), width = 0.7) +
+  scale_fill_manual(values = c("HLA groove (<4.5 A)" = "#D55E00", "TCR ab (<4.5 A)" = "#0072B2")) +
+  labs(tag = "A.", title = "3D atomic contacts (13 non-redundant crystals)",
+       x = "Peptide position", y = "Mean heavy-atom contacts", fill = NULL) +
+  theme(legend.position = "top")
+
+tcr_plot_df <- tcr_bench |>
+  filter(tier %in% c("paired_alphabeta_hla_verified_dH_ge_3",
+                     "cdr3b_hla_verified_dH_ge_3_natural_only",
+                     "verified_natural_human_pathogen_dH_ge_3")) |>
+  mutate(label = case_when(
+    tier == "paired_alphabeta_hla_verified_dH_ge_3"  ~ "Paired CDR3ab\n(n=833)",
+    tier == "cdr3b_hla_verified_dH_ge_3_natural_only" ~ "Natural CDR3b\n(n=711)",
+    tier == "verified_natural_human_pathogen_dH_ge_3" ~ "Pathogen-self\n(n=127)"
+  )) |>
+  mutate(label = factor(label, levels = c("Paired CDR3ab\n(n=833)", "Natural CDR3b\n(n=711)", "Pathogen-self\n(n=127)"))) |>
+  select(label, `CrossDome-Contact` = auroc_crossdome_contact,
+         `Contact BLOSUM62` = auroc_central_blosum, `Full BLOSUM62` = auroc_full_blosum) |>
+  pivot_longer(-label, names_to = "metric", values_to = "auroc")
+
+pB <- ggplot(tcr_plot_df, aes(x = label, y = auroc, fill = metric)) +
+  geom_col(position = position_dodge(width = 0.75), width = 0.68) +
+  geom_hline(yintercept = 0.5, linetype = "dashed", color = "grey65") +
+  coord_cartesian(ylim = c(0.45, 0.96)) +
+  scale_fill_manual(values = c("CrossDome-Contact" = "#0072B2", "Contact BLOSUM62" = "#009E73", "Full BLOSUM62" = "#94A3B8")) +
+  labs(tag = "B.", title = "Same-HLA divergent TCR discrimination",
+       x = NULL, y = "AUROC (d_H >= 3)", fill = NULL) +
+  theme(legend.position = "top")
+
+pC <- ggplot(s01$hla_eq, aes(x = paste0("HLA-", locus), y = raw_binder_rate_pct, color = predictor)) +
+  geom_jitter(position = position_jitterdodge(jitter.width = 0.16, dodge.width = 0.55), size = 1.7, alpha = 0.75) +
+  geom_hline(yintercept = 2.0, linetype = "dashed", color = "#0F766E", linewidth = 0.9) +
+  scale_color_manual(values = c(netmhcpan = "#0072B2", mhcflurry = "#D55E00"),
+                     labels = c(mhcflurry = "Raw MHCflurry (<=2%)", netmhcpan = "Raw NetMHCpan (<=2%)")) +
+  labs(tag = "C.", title = "HLA-C promiscuity vs. rank equalization",
+       x = NULL, y = "Called binders (% of 2.1M)", color = NULL) +
+  theme(legend.position = "top")
+
+keep_v <- c("VZV", "EBV", "HSV1", "KSHV", "HHV6B", "HCMV", "HSV2", "HPV16", "IAV_PR8", "HCV_1a", "HIV_1", "EVA71", "CVB4")
+v_sub <- s01$viral_df |>
+  filter(virus %in% keep_v) |>
+  mutate(virus = factor(virus, levels = rev(keep_v)))
+
+pD <- ggplot(v_sub) +
+  geom_segment(aes(x = mean_C_exact_all * 100, xend = mean_C_tcr_mimicry * 100, y = virus, yend = virus),
+               color = "grey75", linewidth = 1.1) +
+  geom_point(aes(x = mean_C_exact_all * 100, y = virus, color = viral_class), size = 2.6) +
+  geom_point(aes(x = mean_C_tcr_mimicry * 100, y = virus, color = viral_class), shape = 22, fill = "white", size = 2.6, stroke = 1.1) +
+  scale_color_manual(values = c(Keystone_Herpesvirus = "#0F766E", Persistent_Papillomavirus = "#6D28D9",
+                                Acute_or_Rapidly_Evolving_RNA = "#D55E00")) +
+  labs(tag = "D.", title = "Clinical isolate conservation (filled=exact, open=bulge)",
+       x = "Sequence conservation across isolates (%)", y = NULL, color = NULL) +
+  theme(legend.position = "none")
+
+(pA | pB) / (pC | pD)
+```
+
+**What do we see?**
+
+Every panel matches Manuscript Figure 1: `P3–P8` concentrates `95.9%` of TCR contacts (`P2/P9` `99.0%` HLA groove), `CrossDome-Contact` tops every same-HLA divergent TCR tier (`0.897` paired $\alpha\beta$, `0.829` natural `CDR3b`, `0.761` pathogen-self), per-allotype rank equalization collapses the `HLA-C` tail onto the `2.0%` teal reference line (`41,957` binders/allotype), and all seven human herpesviruses cluster at `99.3%` mean P4–P8 bulge conservation far above drifting RNA viruses (`CVB4` `50.7%`, `EVA71` `55.2%`, `HIV-1` `63.6%`, `HCV-1a` `67.1%` exact nine-mer identity).
+
+**Decision point:**
+
+We save the verified Step-02 calibrated summary to `results/derived/step02_calibrated_keystone_summary.rds` and advance to Module `03` to test whether these conserved herpesvirus bulges converge onto peripheral tissue self-ligands undetected in living-donor human thymus.
+
+---
+
+# Saving Step-02 Calibrated Summary
+
+```{r save-step02}
+step02_out <- list(
+  n_pdb_structures = master$module_1a_pdb_3d_contacts$n_9mer_tcr_pmhc_structures,
+  p3_p8_tcr_pct = p3_p8_share,
+  p2_p9_groove_pct = p2_p9_groove,
+  net_c_over_b = master$module_1b_rank_equalization_netmhcpan$raw_C_to_B_binder_inflation_ratio,
+  flu_c_over_b = master$module_1b_rank_equalization_mhcflurry$raw_C_to_B_binder_inflation_ratio,
+  herpes_mean_ctcr_pct = master$module_2_keystone_conservation_and_memory$herpesvirus_mean_C_tcr * 100,
+  herpes_iedb_total = master$module_2_keystone_conservation_and_memory$herpesvirus_iedb_cd8_total
+)
+saveRDS(step02_out, file.path(DERIVED_DIR, "step02_calibrated_keystone_summary.rds"))
+cat("Saved step02_calibrated_keystone_summary.rds\n")
+```

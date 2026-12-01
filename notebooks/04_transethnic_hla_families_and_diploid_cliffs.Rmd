@@ -1,0 +1,261 @@
+---
+title: "04 — Continental HLA-A*02:01 Cliffs and Two Bridging Regimes Across Clinical Risk Families"
+subtitle: "Conserved herpesvirus motifs converge on peripheral self-peptides across HLA diversity (Cell Host & Microbe)"
+author: "Amir Asiaee, Elizabeth J. Phillips, and Simon A. Mallal"
+date: "`r format(Sys.Date(), '%B %d, %Y')`"
+output:
+  html_document:
+    theme: flatly
+    toc: true
+    toc_float:
+      collapsed: false
+    toc_depth: 3
+    number_sections: true
+    code_folding: show
+    self_contained: true
+    fig_width: 9.8
+    fig_height: 6.6
+    df_print: kable
+---
+
+```{r setup, include=FALSE}
+Sys.setenv(
+  OMP_NUM_THREADS = "1",
+  MKL_NUM_THREADS = "1",
+  OPENBLAS_NUM_THREADS = "1"
+)
+
+knitr::opts_chunk$set(
+  echo = TRUE, message = FALSE, warning = FALSE,
+  fig.align = "center", dev = "png", dpi = 150
+)
+
+suppressPackageStartupMessages({
+  library(dplyr)
+  library(tidyr)
+  library(ggplot2)
+  library(patchwork)
+  library(jsonlite)
+  library(kableExtra)
+})
+
+resolve_results_dir <- function() {
+  env_res <- Sys.getenv("RESULTS_DIR", unset = "")
+  if (nzchar(env_res) && dir.exists(file.path(env_res, "chm_suite"))) return(env_res)
+  env_data <- Sys.getenv("DATA_DIR", unset = "")
+  if (nzchar(env_data) && dir.exists(file.path(env_data, "chm_suite"))) return(env_data)
+  for (cand in c("../results", "./results", "../../results", "../code-deposit/results")) {
+    if (dir.exists(file.path(cand, "chm_suite"))) return(cand)
+  }
+  "../results"
+}
+
+RESULTS_DIR <- resolve_results_dir()
+DERIVED_DIR <- file.path(RESULTS_DIR, "derived")
+
+show_tbl <- function(x, caption = NULL, digits = 2) {
+  kbl(x, caption = caption, digits = digits, booktabs = TRUE) |>
+    kable_styling(bootstrap_options = c("striped", "hover", "condensed"),
+                  full_width = FALSE, position = "left")
+}
+
+theme_set(
+  theme_minimal(base_size = 11) +
+    theme(
+      plot.title       = element_text(face = "bold", size = 11.5),
+      axis.title       = element_text(size = 10),
+      axis.text        = element_text(size = 9, color = "grey20"),
+      panel.grid.minor = element_blank(),
+      plot.tag         = element_text(face = "bold", size = 12)
+    )
+)
+```
+
+# Biological Question & Loading Prior Artifacts
+
+### Rationale / Thought
+
+Every human inherits two copies each of `HLA-A`, `HLA-B`, and `HLA-C` (up to six classical class I alleles). Yet experimental immunology and T-cell receptor follow-up routinely anchor on a single `HLA-A*02:01`-restricted peptide. In Module `01`, we noticed that raw `HLA-A*02:01` carriage drops from `46.5%` in Europeans to `6.7%` in South Asians. Here we load `step01_validated_tables.rds` alongside our rank-equalized population transfer (`transfer5x5_rank_equalized.tsv`) and clinical risk-family (`trans_ethnic_clinical_hla_families.tsv`) tables to test two core questions (**Result 3, Figure 3, Main Table 1, and Table S11B**):
+
+1. Under exact per-allotype rank equalization (removing `HLA-C` promiscuity inflation), how steep is the continental diploid coverage cliff of single-pair `HLA-A*02:01` selection across `2,693` donors (`26` populations), and how well does full six-allele diploid optimization transfer across all five superpopulations?
+2. Across **eight published trans-ethnic clinical `HLA` class I risk-allele families**, when can a single conserved herpesvirus–tissue nine-mer pair bridge all risk alleles (**Level 1**), and when must trans-ethnic convergence rely on non-overlapping sibling windows inside the same proteins (**Level 3**)?
+
+```{r load-step04-inputs}
+s01 <- readRDS(file.path(DERIVED_DIR, "step01_validated_tables.rds"))
+s03 <- readRDS(file.path(DERIVED_DIR, "step03_thymus_convergence.rds"))
+master <- fromJSON(file.path(RESULTS_DIR, "chm_suite", "chm_master_summary.json"))
+t5 <- read.delim(file.path(RESULTS_DIR, "chm_suite", "transfer5x5_rank_equalized.tsv"), stringsAsFactors = FALSE)
+fam_df <- read.delim(file.path(RESULTS_DIR, "chm_suite", "trans_ethnic_clinical_hla_families.tsv"), stringsAsFactors = FALSE)
+
+cat("Loaded Step-01/03 bundles | t5:", nrow(t5), "x", ncol(t5),
+    "| fam_df:", nrow(fam_df), "x", ncol(fam_df), "\n")
+```
+
+**What do we see?**
+
+All `25` cross-continental discovery-to-target transfer cells (`5 x 5`) and all `8` clinical HLA risk-allele families load with zero missing entries.
+
+**Decision point:**
+
+We inspect the exact partial-identification diploid bounds $[\underline{\pi}_P, \overline{\pi}_P]$ across all five continental superpopulations before comparing the eight clinical risk families.
+
+---
+
+# Rank-Equalized Continental `HLA-A*02:01` Cliffs vs. Six-Allele Diploid Transfer (Figure 3A–C)
+
+### Rationale / Thought
+
+Because `1000 Genomes` HLA typing leaves occasional ambiguous or out-of-panel slots outside Europe, we bracket true diploid coverage from below using strictly certain in-panel alleles ($\underline{\pi}_P$) and from above using any possible or untyped slot ($\overline{\pi}_P$). We extract both bounds alongside the source-protein union reach and inspect how much continental disparity vanishes once sibling windows inside the same viral and human proteins are allowed.
+
+```{r continental-table}
+reg_list <- master$module_4_rank_equalized_equity_and_clinical_families$rank_equalized_population_equity$by_region
+reg_names <- c("EUR", "AMR", "EAS", "AFR", "SAS", "ALL")
+eq_reg_df <- bind_rows(lapply(reg_names, function(r) {
+  x <- reg_list[[r]]
+  tibble(
+    region = r,
+    a02_fixed_lower_pct = x$a02_fixed_cov_lower_pct,
+    a02_fixed_upper_pct = x$a02_fixed_cov_upper_pct,
+    a02_union_lower_pct = x$a02_source_union_cov_pct,
+    a02_retained_share_pct = x$a02_retained_share_pct,
+    oracle_single_pair_gap_pct = x$oracle_single_pair_gap_pct
+  )
+}))
+show_tbl(eq_reg_df, caption = "Rank-equalized single-pair HLA-A*02:01 diploid coverage bounds across 1000 Genomes superpopulations")
+
+cat(sprintf("5x5 transfer retained share range: %.1f%% to %.1f%% | max loss vs target oracle: %.2f pp\n",
+            min(t5$retained_share_of_union_pct), max(t5$retained_share_of_union_pct),
+            max(t5$loss_vs_target_oracle_pp)))
+```
+
+**What do we see?**
+
+Removing promiscuous `HLA-C` cross-calls reveals a sharp **`27.1` percentage-point cliff** for single-pair `HLA-A*02:01` selection between Europeans (`56.7%` lower bound) and South Asians (`29.6%`; `36.4%` in Africans, `-20.3 pp`; `41.4%` in East Asians, `-15.3 pp`). In stark contrast, optimizing full six-allele diploid genotypes across all five discovery superpopulations retains **`92.8%` to `96.3%`** of the full source-protein union in every target superpopulation, with cross-continental transfer loss staying below **`0.8` percentage points** (`max = 0.72 pp`).
+
+**Decision point:**
+
+If global superpopulations show that sibling windows recover `15–27 pp` of diploid reach, do real human immune-mediated diseases with divergent trans-ethnic HLA risk alleles split along this exact same boundary? We inspect all eight published clinical risk families next.
+
+---
+
+# Two Bridging Regimes Across Eight Published Clinical `HLA` Risk-Allele Families (Main Table 1 & Figure 3D)
+
+### Rationale / Thought
+
+Clinical immunogenetics has documented eight major class I HLA risk-allele families spanning autoimmune diseases and severe cutaneous adverse drug reactions across ancestries. For each family, we compare **Level 1** (one exact nine-mer pair co-presented by all risk alleles, measured alongside pairwise pocket-sharing enrichment over non-risk alleles) against **Level 3** (three non-overlapping sibling windows inside the same herpesvirus and human proteins).
+
+```{r clinical-table}
+show_tbl(
+  fam_df |>
+    select(disease_syndrome, risk_alleles, n_1000g_risk_carriers,
+           lvl1_pocket_sharing_enrichment, pct_full_bridged_lvl1,
+           pct_full_bridged_lvl2, pct_full_bridged_lvl3, lvl3_risk_donor_retention_pct),
+  caption = "Main Table 1: Shared-pocket (Regime I) vs. divergent cross-locus (Regime II) clinical HLA class I risk families",
+  digits = 2
+)
+```
+
+**What do we see?**
+
+The eight clinical HLA risk families split cleanly into two mechanistic regimes:
+
+- **Regime I (Shared-pocket risk families):** `Ankylosing spondylitis (B*27:05, B*27:04)` (`11.51x` pocket-sharing enrichment), `B58-supertype SCAR (B*58:01, B*57:01)` (`11.95x`), `Co-trimoxazole SCAR & SPBS cluster (B*44:03, B*44:02, B*38:01, B*38:02, B*15:02)` (`3.16x`), and `Nevirapine HSR (C*04:01, C*05:01, C*18:02, C*04:03)` (`2.00x`) co-present **a single exact nine-mer pair** across `98.0%–100.0%` of multi-allele axes (with mixed intra-/cross-locus psoriasis `C*06:02/C*12:03/B*57:01` at `0.98x` and `95.6%`).
+- **Regime II (Divergent cross-locus risk families & haplotypes):** `Carbamazepine SCAR (B*15:02, A*31:01)` (`0.00x`), `Type 1 diabetes (A*24:02, B*39:06, B*18:01)` (`0.05x`), and `Myositis 8.1 & ERAP-epistatic set (B*08:01, C*07:01, B*51:01, A*29:02)` (`0.74x`) cannot be bridged by a single nine-mer (`0.0%`, `50.0%`, and `72.3%` at Level 1), yet **three non-overlapping sibling windows inside the same proteins rescue bridging to `85.7%`, `91.7%`, and `99.0%` (`91.9%–99.9%` risk-donor retention)**.
+
+**Decision point:**
+
+We assemble Manuscript Figure 3 (`A–D`) to visualize the continental cliff, all 26 populations, the `5 x 5` diploid transfer matrix, and the Regime I vs. Regime II split across all eight clinical families.
+
+---
+
+# Multi-Panel Reproduction of Manuscript Figure 3
+
+### Rationale / Thought
+
+Plotting all four panels together verifies that the population-level cliff (`A`, `B`), diploid transfer stability (`C`), and clinical risk-family split (`D`) reproduce directly from our staged tables.
+
+```{r fig3-repro, fig.height=6.8, fig.width=9.8}
+reg5 <- eq_reg_df |>
+  filter(region != "ALL") |>
+  mutate(region = factor(region, levels = c("EUR", "AMR", "EAS", "AFR", "SAS")),
+         recovered = a02_union_lower_pct - a02_fixed_lower_pct)
+
+pA <- reg5 |>
+  select(region, `Single A*02:01 pair` = a02_fixed_lower_pct, `Sibling window recovery` = recovered) |>
+  pivot_longer(-region, names_to = "part", values_to = "pct") |>
+  mutate(part = factor(part, levels = c("Sibling window recovery", "Single A*02:01 pair"))) |>
+  ggplot(aes(x = region, y = pct, fill = part)) +
+  geom_col(width = 0.6) +
+  scale_fill_manual(values = c("Single A*02:01 pair" = "#0072B2", "Sibling window recovery" = "#D55E00")) +
+  labs(tag = "A.", title = "Rank-equalized A*02:01 continental cliff", x = NULL, y = "Diploid coverage (%)", fill = NULL) +
+  theme(legend.position = "top")
+
+pop_ord <- s01$pop26 |>
+  arrange(a02_fixed_cov_pct) |>
+  mutate(population = factor(population, levels = population))
+
+pB <- ggplot(pop_ord) +
+  geom_segment(aes(x = a02_fixed_cov_pct, xend = a02_union_cov_pct, y = population, yend = population), color = "grey75") +
+  geom_point(aes(x = a02_fixed_cov_pct, y = population, color = region), size = 2.0) +
+  geom_point(aes(x = a02_union_cov_pct, y = population, color = region), shape = 21, fill = "white", size = 2.0) +
+  scale_color_manual(values = c(EUR = "#0072B2", AMR = "#6D28D9", EAS = "#009E73", AFR = "#D97706", SAS = "#9F1239")) +
+  labs(tag = "B.", title = "All 26 1000G populations (filled=A*02:01, open=union)", x = "Diploid coverage (%)", y = NULL) +
+  theme(legend.position = "none", axis.text.y = element_text(size = 7))
+
+t5_ord <- t5 |>
+  mutate(discovery_region = factor(discovery_region, levels = rev(c("EUR", "AMR", "EAS", "AFR", "SAS"))),
+         target_region = factor(target_region, levels = c("EUR", "AMR", "EAS", "AFR", "SAS")))
+
+pC <- ggplot(t5_ord, aes(x = target_region, y = discovery_region, fill = retained_share_of_union_pct)) +
+  geom_tile(color = "white") +
+  geom_text(aes(label = sprintf("%.1f", retained_share_of_union_pct)), size = 3.1, fontface = "bold") +
+  scale_fill_distiller(palette = "YlGnBu", direction = 1, limits = c(90, 97)) +
+  labs(tag = "C.", title = "5x5 6-allele diploid transfer (% union retained)",
+       x = "Target cohort", y = "Discovery cohort", fill = "Retained %") +
+  theme(legend.position = "right")
+
+fam_plot <- fam_df |>
+  mutate(short = case_when(
+    family_id == "NVP_SCAR_C_Fpocket"            ~ "Nevirapine (C F-pkt)",
+    family_id == "CTX_SCAR_B_Pocket"             ~ "Co-trimox. (B pkt)",
+    family_id == "Allopurinol_Abacavir_B58"      ~ "Allopurinol (B58)",
+    family_id == "Ankylosing_Spondylitis_B27"    ~ "AS (B*27:05/04)",
+    family_id == "Psoriasis_Epidermal_ClassI"    ~ "Psoriasis (Cw6/B57)",
+    family_id == "CBZ_CrossLocus_SCAR"           ~ "CBZ (B*15:02/A*31)",
+    family_id == "T1D_Islet_ClassI"              ~ "T1D (A*24/B*39/18)",
+    family_id == "Myositis_Behcet_Birdshot_ERAP" ~ "Myositis/Behcet",
+    TRUE                                         ~ family_id
+  )) |>
+  arrange(pct_full_bridged_lvl1) |>
+  mutate(short = factor(short, levels = short))
+
+pD <- ggplot(fam_plot) +
+  geom_segment(aes(x = pct_full_bridged_lvl1, xend = pct_full_bridged_lvl3, y = short, yend = short),
+               color = "#D55E00", linewidth = 1.2) +
+  geom_point(aes(x = pct_full_bridged_lvl1, y = short), color = "#0072B2", size = 3.0) +
+  geom_point(aes(x = pct_full_bridged_lvl3, y = short), color = "#D55E00", shape = 18, size = 3.8) +
+  labs(tag = "D.", title = "8 clinical HLA families (circle=Lvl 1, diamond=Lvl 3)",
+       x = "Multi-allele axes bridged (%)", y = NULL)
+
+(pA | pB) / (pC | pD)
+```
+
+**What do we see?**
+
+Every panel reproduces Manuscript Figure 3 accurately: single-pair `HLA-A*02:01` drops `27.1 pp` from EUR to SAS across the 26 populations (`A`, `B`), six-allele diploid optimization keeps transfer retention at `92.8%–96.3%` across every continental pair (`C`), and three-peptide relays rescue the three divergent cross-locus syndromes from `0.0%–72.3%` up to `85.7%–99.0%` (`D`).
+
+**Decision point:**
+
+Why do just three non-overlapping sibling windows inside a protein pair work so reliably across both divergent `HLA` grooves and polymorphic `ERAP1/ERAP2` trimming? We save `step04_clinical_regimes.rds` and advance to [Module 05 (`05_erap_independence_submodular_relays_and_validation.html`)](05_erap_independence_submodular_relays_and_validation.html) to test sequence independence, `ERAP`–`HLA` orthogonality, exact `MILP` relays, blinded `ESCAPE-seq` validation, and all programmatic manuscript assertions.
+
+---
+
+# Saving Step-04 Clinical & Population Equity State
+
+```{r save-step04}
+saveRDS(
+  list(eq_reg_df = eq_reg_df, t5 = t5, fam_df = fam_df),
+  file.path(DERIVED_DIR, "step04_clinical_regimes.rds")
+)
+cat("Saved step04_clinical_regimes.rds\n")
+```

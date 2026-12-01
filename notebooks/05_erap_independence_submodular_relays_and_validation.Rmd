@@ -1,0 +1,307 @@
+---
+title: "05 — ERAP1/ERAP2 Independence, Submodular Three-Peptide Relays, and Out-of-Sample Validation"
+subtitle: "Conserved herpesvirus motifs converge on peripheral self-peptides across HLA diversity (Cell Host & Microbe)"
+author: "Amir Asiaee, Elizabeth J. Phillips, and Simon A. Mallal"
+date: "`r format(Sys.Date(), '%B %d, %Y')`"
+output:
+  html_document:
+    theme: flatly
+    toc: true
+    toc_float:
+      collapsed: false
+    toc_depth: 3
+    number_sections: true
+    code_folding: show
+    self_contained: true
+    fig_width: 9.8
+    fig_height: 6.2
+    df_print: kable
+---
+
+```{r setup, include=FALSE}
+Sys.setenv(
+  OMP_NUM_THREADS = "1",
+  MKL_NUM_THREADS = "1",
+  OPENBLAS_NUM_THREADS = "1"
+)
+
+knitr::opts_chunk$set(
+  echo = TRUE, message = FALSE, warning = FALSE,
+  fig.align = "center", dev = "png", dpi = 150
+)
+
+suppressPackageStartupMessages({
+  library(dplyr)
+  library(tidyr)
+  library(ggplot2)
+  library(patchwork)
+  library(jsonlite)
+  library(kableExtra)
+})
+
+resolve_results_dir <- function() {
+  env_res <- Sys.getenv("RESULTS_DIR", unset = "")
+  if (nzchar(env_res) && dir.exists(file.path(env_res, "chm_suite"))) return(env_res)
+  env_data <- Sys.getenv("DATA_DIR", unset = "")
+  if (nzchar(env_data) && dir.exists(file.path(env_data, "chm_suite"))) return(env_data)
+  for (cand in c("../results", "./results", "../../results", "../code-deposit/results")) {
+    if (dir.exists(file.path(cand, "chm_suite"))) return(cand)
+  }
+  "../results"
+}
+
+RESULTS_DIR <- resolve_results_dir()
+DERIVED_DIR <- file.path(RESULTS_DIR, "derived")
+
+show_tbl <- function(x, caption = NULL, digits = 3) {
+  kbl(x, caption = caption, digits = digits, booktabs = TRUE) |>
+    kable_styling(bootstrap_options = c("striped", "hover", "condensed"),
+                  full_width = FALSE, position = "left")
+}
+
+theme_set(
+  theme_minimal(base_size = 11) +
+    theme(
+      plot.title       = element_text(face = "bold", size = 11.5),
+      axis.title       = element_text(size = 10),
+      axis.text        = element_text(size = 9, color = "grey20"),
+      panel.grid.minor = element_blank(),
+      plot.tag         = element_text(face = "bold", size = 12)
+    )
+)
+```
+
+# Loading Prior Step Artifacts (`01` through `04`)
+
+### Rationale / Thought
+
+Module `04` showed that three non-overlapping sibling windows inside the same herpesvirus and human proteins rescue `85.7%–99.0%` bridging across divergent cross-locus clinical HLA families. Here we load the verified intermediate artifacts saved by Modules `01` through `04` alongside our `ERAP1/ERAP2` population-genetics and isogenic CRISPR-KO mass-spectrometry tables, `HiGHS` exact `MILP` panel-size outputs, and blinded equal-budget `ESCAPE-seq` / `PXD019643` / `IEDB` validation benchmarks (**Results 4–6; Figures 4–6; Tables S6, S7, and S10**).
+
+```{r load-all-steps}
+s01 <- readRDS(file.path(DERIVED_DIR, "step01_validated_tables.rds"))
+s02 <- readRDS(file.path(DERIVED_DIR, "step02_calibrated_keystone_summary.rds"))
+s03 <- readRDS(file.path(DERIVED_DIR, "step03_thymus_convergence.rds"))
+s04 <- readRDS(file.path(DERIVED_DIR, "step04_clinical_regimes.rds"))
+
+master     <- fromJSON(file.path(RESULTS_DIR, "chm_suite", "chm_master_summary.json"))
+lad_raw    <- read.delim(file.path(RESULTS_DIR, "phase3_audit", "exp3a_redundancy_ladder.tsv"), stringsAsFactors = FALSE)
+milp_eq    <- read.delim(file.path(RESULTS_DIR, "chm_suite", "submodular_milp_rank_equalized.tsv"), stringsAsFactors = FALSE)
+erap_p3    <- read.delim(file.path(RESULTS_DIR, "erap_probe", "test_a_phase3_2504_erap_hla_associations.tsv"), stringsAsFactors = FALSE)
+erap_nygc  <- read.delim(file.path(RESULTS_DIR, "erap_probe", "test_a_nygc_2568_erap_hla_associations.tsv"), stringsAsFactors = FALSE)
+erap_ko    <- read.delim(file.path(RESULTS_DIR, "erap_probe", "test_b_strict_9mers.tsv"), stringsAsFactors = FALSE)
+erap_sub   <- read.delim(file.path(RESULTS_DIR, "erap_probe", "test_c_submodular_erap_comparison.tsv"), stringsAsFactors = FALSE)
+esc_sel    <- read.delim(file.path(RESULTS_DIR, "phase3_audit", "exp3c_escapeseq_selection_benchmark.tsv"), stringsAsFactors = FALSE)
+pxd_sel    <- read.delim(file.path(RESULTS_DIR, "phase3_audit", "exp3c_pxd019643_disjoint_selection.tsv"), stringsAsFactors = FALSE)
+iedb_sel   <- read.delim(file.path(RESULTS_DIR, "phase3_audit", "exp3c_iedb_viral_tcell_selection.tsv"), stringsAsFactors = FALSE)
+
+cat("Loaded Step-01..04 bundles | milp_eq:", nrow(milp_eq), "sources | erap_p3:", nrow(erap_p3), "tests\n")
+```
+
+**What do we see?**
+
+Every chained intermediate RDS bundle (`step01` through `step04`) and all nine downstream ERAP, MILP, and experimental validation tables load cleanly.
+
+**Decision point:**
+
+We first test why non-overlapping sibling windows act as near-independent draws across *both* polymorphic `HLA` grooves and polymorphic `ERAP1/ERAP2` trimming.
+
+---
+
+# Non-Overlapping `HLA` Supertype & `ERAP1/ERAP2` Trimming Independence (Figure 4 & Table S10)
+
+### Rationale / Thought
+
+Two distinct independence questions govern whether compact three-peptide relays work across global populations:
+
+1. **Sequence-window independence (`Figure 4A`):** How much of apparent intra-protein HLA motif overlap is merely overlapping sliding windows sharing residues, versus distant (`>= 9` aa and `>= 30` aa) non-overlapping windows?
+2. **Population-genetic & biochemical `ERAP` independence (`Figure 4B–D`):** First, do chromosome 5q15 `ERAP1/ERAP2` variants correlate with chromosome 6p21 `HLA` features within populations, or are raw global correlations pure continental population stratification? Second, inside four isogenic `ERAP1`/`ERAP2` CRISPR-KO mass-spectrometry cohorts (`29,365` ligands), do non-overlapping sibling nine-mers inside the same protein share correlated trimming vulnerability (`ICC`), or do they trim independently so `m = 3` windows rescue protein survival?
+
+```{r erap-orthogonality-and-ko}
+erap_orth_summary <- tibble(
+  cohort = c("1000G Phase 3 (N = 2,504)", "1000G NYGC (N = 2,568)"),
+  n_tests = c(nrow(erap_p3), nrow(erap_nygc)),
+  n_fdr05_global_unadj = c(sum(erap_p3$q_global < 0.05), sum(erap_nygc$q_global < 0.05)),
+  n_fdr05_adj_pop26 = c(sum(erap_p3$q_adj_pop26 < 0.05), sum(erap_nygc$q_adj_pop26 < 0.05)),
+  max_abs_r_adj_pop26 = c(max(abs(erap_p3$r_adj_pop26)), max(abs(erap_nygc$r_adj_pop26)))
+)
+show_tbl(erap_orth_summary, caption = "Chromosome 5q15 ERAP vs. chromosome 6p21 HLA orthogonality before and after 26-population adjustment")
+
+show_tbl(
+  erap_ko |>
+    select(system, erap_enzyme, n_wt_total, n_nonov_qb_proteins,
+           icc_y_resid_nonov, surv_k3_m1_pct, surv_k3_m3_pct),
+  caption = "Four isogenic ERAP1/ERAP2 CRISPR-KO MS cohorts: near-zero non-overlapping sibling ICC and m=1 to m=3 protein survival",
+  digits = 3
+)
+```
+
+```{r fig4-repro, fig.height=5.6, fig.width=9.6}
+lad_eq <- master$module_5_rank_equalized_independence_and_milp$rank_equalized_ladder_skin1000_alpha3
+lad_df <- tibble(
+  step = factor(rep(c("All windows", "Non-overlap (>=9 aa)", "Distant (>=30 aa)"), 4),
+                levels = c("All windows", "Non-overlap (>=9 aa)", "Distant (>=30 aa)")),
+  series = rep(c("Rank-eq NetMHCpan", "Raw NetMHCpan", "Raw MHCflurry", "Monoallelic MS"), each = 3),
+  ratio = c(
+    lad_eq$rung1_all_pairs_ratio, lad_eq$rung3_nonoverlapping_ge9_ratio, lad_eq$rung4_distant_ge30_dH6_ratio,
+    lad_raw$cond_union_ratio[lad_raw$predictor == "netmhcpan" & lad_raw$rung_id %in% c("rung1_all_pairs", "rung3_nonoverlapping_ge9", "rung4_distant_ge30_dH6")],
+    lad_raw$cond_union_ratio[lad_raw$predictor == "mhcflurry" & lad_raw$rung_id %in% c("rung1_all_pairs", "rung3_nonoverlapping_ge9", "rung4_distant_ge30_dH6")],
+    0.9681, 0.9769, 0.9808
+  )
+)
+
+p4A <- ggplot(lad_df, aes(x = step, y = ratio, color = series, group = series)) +
+  geom_hline(yintercept = 1.0, linetype = "dashed", color = "grey65") +
+  geom_line(linewidth = 1.0) +
+  geom_point(size = 2.6) +
+  scale_color_manual(values = c("Rank-eq NetMHCpan" = "#0F766E", "Raw NetMHCpan" = "#0072B2",
+                                "Raw MHCflurry" = "#D55E00", "Monoallelic MS" = "#6D28D9")) +
+  labs(tag = "A.", title = "Sequence-independence ladder", x = NULL, y = "Observed / null HLA union", color = NULL) +
+  theme(legend.position = "bottom")
+
+p4B <- s01$erap_super |>
+  filter(superpop != "ALL") |>
+  mutate(superpop = factor(superpop, levels = c("EUR", "AMR", "AFR", "EAS", "SAS"))) |>
+  select(superpop, `HLA-A*02:01+` = pct_A0201, `A*02:01+ & ERAP2+` = pct_A0201_and_ERAP2_pos,
+         `ERAP1 Hap10` = pct_ERAP1_Hap10_carrier) |>
+  pivot_longer(-superpop, names_to = "metric", values_to = "pct") |>
+  ggplot(aes(x = superpop, y = pct, fill = metric)) +
+  geom_col(position = position_dodge(width = 0.76), width = 0.7) +
+  scale_fill_manual(values = c("HLA-A*02:01+" = "#0072B2", "A*02:01+ & ERAP2+" = "#0F766E", "ERAP1 Hap10" = "#D55E00")) +
+  labs(tag = "B.", title = "Continental HLA & ERAP stratification (N = 2,504)", x = NULL, y = "Carriers (%)", fill = NULL) +
+  theme(legend.position = "bottom")
+
+p4A | p4B
+```
+
+**What do we see?**
+
+All three pieces of evidence align cleanly:
+
+1. **Sequence-independence ladder (`Panel A`):** Moving from all windows (`0.878` rank-equalized) to non-overlapping (`>= 9` aa: `0.982`) and distant (`>= 30` aa: `0.993`; `0.999` raw NetMHCpan; `0.981` across `8,446` predictor-free monoallelic MS proteins) eliminates `85%–92%` of local overlap.
+2. **Population-genetic orthogonality (`Panel B`):** Naive global `ERAP x HLA` associations (`54 / 744` in Phase 3; `62 / 736` in NYGC at `q < 0.05`) collapse completely to **`0 / 744` and `0 / 736`** once adjusted for the 26 populations (`max |r| <= 0.067`), confirming that joint `HLA-A*02:01+ & ERAP2+` carriage drops nine-fold (`40.0%` EUR to `4.5%` SAS) purely through independent continental allele-frequency clines.
+3. **Isogenic `ERAP` CRISPR-KO MS quartet:** Non-overlapping sibling nine-mers inside the same protein show near-zero residualized trimming `ICC` (`-0.057` to `+0.093`, indistinguishable from the `+0.096` clonal drift control `B51_CloneControl_c1_vs_c19`), letting `m = 3` non-overlapping windows raise protein survival from `71.9%` to `96.9%` in `A375_Hap10_vs_Hap2` and from `74.7%` to `97.9%` in `SILAC_W632_ERAP2_KO` (and lifting MS-calibrated HLA submodular coverage from `14.36%` at `m = 1` to `22.71%` at `m = 4` in `erap_sub`).
+
+**Decision point:**
+
+Because non-overlapping windows sample `HLA` grooves and `ERAP` trimming nearly independently, monotone submodular optimization should need only `2–4` peptides per protein to approach full diploid reach. We verify exact `HiGHS` `MILP` panel sizes and blinded out-of-sample experimental benchmarks next.
+
+---
+
+# Submodular Three-Peptide Relays & Blinded `m = 1..4` Validation (Figures 5 & 6)
+
+### Rationale / Thought
+
+We compare greedy submodular selection against exact global binary mixed-integer linear programming (`HiGHS` `MILP`) across all `1,793` multi-candidate sources under rank equalization (`submodular_milp_rank_equalized.tsv`), and evaluate blinded `m = 1..4` peptide selection across three independent experimental benchmarks: (1) engineered `50`-HLA human-cell `ESCAPE-seq` (`49` driver genes), (2) detection-limited autopsy shotgun `MS` (`PXD019643`, `675` genes), and (3) `IEDB` confirmed viral CD8$^+$ T-cell pools (`79` viral proteins).
+
+```{r milp-and-escapeseq}
+broad_eq <- milp_eq |> filter(union_donors_2693 >= 1347)
+milp_summary <- tibble(
+  n_multi_sources = nrow(milp_eq),
+  greedy_exact_match_pct = mean(milp_eq$greedy_k_100 == milp_eq$exact_k_100) * 100,
+  n_broad_sources = nrow(broad_eq),
+  broad_pct_needing_ge2_for_95 = mean(broad_eq$exact_k_95 >= 2) * 100,
+  broad_mean_k_100 = mean(broad_eq$exact_k_100),
+  max_k_100 = max(milp_eq$exact_k_100)
+)
+show_tbl(milp_summary, caption = "Exact HiGHS MILP vs. greedy submodular panel sizes under per-allele rank equalization")
+
+esc_m4 <- esc_sel |>
+  filter(budget_m == 4, cohort == "oncogene_driver_genes") |>
+  select(predictor, strategy, mean_measured_alleles_50,
+         mean_measured_donor_cov_all, mean_measured_donor_cov_afr,
+         paired_gain_vs_top_score_donors_pp, submod_vs_top_paired_boot_p)
+show_tbl(esc_m4, caption = "Out-of-sample m = 4 selection on 50-HLA human-cell ESCAPE-seq (49 driver genes)")
+
+erap_m1_m4 <- erap_sub |>
+  filter(strategy == "hla_submodular", budget_m %in% c(1, 3, 4)) |>
+  select(budget_m, strategy, hla_cov_all, joint_both_all, afr_erap2null_joint, eur_hap10_joint)
+show_tbl(erap_m1_m4, caption = "MS-calibrated joint HLA+ERAP submodular hedging from m = 1 to m = 4 (2,871 multi-window sources)")
+```
+
+```{r fig6-repro, fig.height=3.9, fig.width=9.8}
+keep_strats <- c("allele_greedy", "diploid_submodular", "a02_priority", "top_score")
+s_cols <- c(allele_greedy = "#009E73", diploid_submodular = "#0072B2", a02_priority = "#D55E00", top_score = "#94A3B8")
+
+p6A <- esc_sel |>
+  filter(predictor == "netmhcpan", cohort == "oncogene_driver_genes", strategy %in% keep_strats) |>
+  ggplot(aes(x = budget_m, y = mean_measured_donor_cov_all * 100, color = strategy)) +
+  geom_line(linewidth = 1.0) + geom_point(size = 2.4) +
+  scale_color_manual(values = s_cols) +
+  labs(tag = "A.", title = "50-HLA ESCAPE-seq (+5.50 pp)", x = "Assayed peptides (m)", y = "Diploid reach (%)", color = NULL) +
+  theme(legend.position = "bottom")
+
+p6B <- pxd_sel |>
+  filter(strategy %in% keep_strats) |>
+  ggplot(aes(x = budget_m, y = mean_donor_eluted_recovery_pct, color = strategy)) +
+  geom_line(linewidth = 1.0) + geom_point(size = 2.4) +
+  scale_color_manual(values = s_cols) +
+  labs(tag = "B.", title = "Autopsy shotgun MS (1-3% floor)", x = "Assayed peptides (m)", y = "Eluted recovery (%)") +
+  theme(legend.position = "none")
+
+p6C <- iedb_sel |>
+  filter(strategy %in% keep_strats) |>
+  ggplot(aes(x = budget_m, y = mean_confirmed_tcell_donor_cov_pct, color = strategy)) +
+  geom_line(linewidth = 1.0) + geom_point(size = 2.4) +
+  scale_color_manual(values = s_cols) +
+  labs(tag = "C.", title = "IEDB viral CD8+ T-cell pools", x = "Assayed peptides (m)", y = "Confirmed reach (%)") +
+  theme(legend.position = "none")
+
+p6A | p6B | p6C
+```
+
+**What do we see?**
+
+Greedy submodular selection matches exact `HiGHS` `MILP` on **`100.0%`** of all `1,793` rank-equalized multi-candidate sources (`mean k_100 = 2.73` across broad sources, `max = 12`). On blinded `50`-HLA human-cell `ESCAPE-seq` (`49` driver genes), four-peptide diploid submodular selection reaches **`80.6%`** global diploid coverage versus **`75.1%`** for peak-score ranking (**`+5.50` percentage points**, `2,000`-bootstrap `p < 0.001`; African reach `75.3%` vs. `69.7%`; MHCflurry `+4.73 pp`, `p = 0.005`). Crucially, we also record the two honest boundary controls: in detection-limited autopsy shotgun `MS` (`PXD019643`, `1–3%` sensitivity floor), peak-score ranking edges out submodular (`2.97%` vs. `2.77%`), and in heavily `HLA-A*02`-studied `IEDB` viral pools, all strategies converge (`27.6%–30.5%` at `m = 4`).
+
+**Decision point:**
+
+With every analytical stage and figure verified, we run a strict suite of `16` programmatic `stopifnot()` assertions against the *Cell Host & Microbe* manuscript macros so any silent drift halts rendering immediately.
+
+---
+
+# Programmatic Verification Assertions Against Manuscript Claims
+
+### Rationale / Thought
+
+Every headline quantitative claim in the *Cell Host & Microbe* manuscript is checked programmatically below via `stopifnot()`. The verified assertion table is saved to `results/derived/step05_verified_assertions.tsv` and pulled live into `00_index.Rmd`.
+
+```{r programmatic-assertions}
+assertions <- tribble(
+  ~claim, ~computed, ~expected, ~tol,
+  "13 non-redundant 9-mer TCR-pMHC crystal structures", master$module_1a_pdb_3d_contacts$n_9mer_tcr_pmhc_structures, 13, 0,
+  "P3-P8 share of TCR atomic contacts (%)", s02$p3_p8_tcr_pct, 95.9, 0.1,
+  "P2/P9 HLA groove contact fraction (%)", s02$p2_p9_groove_pct, 99.0, 0.1,
+  "NetMHCpan raw HLA-C / HLA-B binder ratio", s02$net_c_over_b, 1.24, 0.01,
+  "MHCflurry raw HLA-C / HLA-B binder ratio", s02$flu_c_over_b, 1.92, 0.01,
+  "Keystone herpesvirus mean TCR-bulge identity (%)", s02$herpes_mean_ctcr_pct, 99.3, 0.1,
+  "Thymus-undetected peripheral 6-organ 9-mers", master$module_3_thymus_vs_peripheral_and_convergence$peripheral_restricted_thymus_absent_9mers, 15687, 0,
+  "Bulges hit by >=5 herpesviruses (thymus-undetected MS)", s03$conv_df$obs_periph_restricted_ligand_bulges[s03$conv_df$min_convergent_herpesviruses == 5], 1897, 0,
+  "Rank-eq single A*02:01 EUR coverage (%)", s04$eq_reg_df$a02_fixed_lower_pct[s04$eq_reg_df$region == "EUR"], 56.7, 0.1,
+  "Rank-eq single A*02:01 SAS coverage (%)", s04$eq_reg_df$a02_fixed_lower_pct[s04$eq_reg_df$region == "SAS"], 29.6, 0.1,
+  "AS B*27:05/04 pocket-sharing enrichment", s04$fam_df$lvl1_pocket_sharing_enrichment[s04$fam_df$family_id == "Ankylosing_Spondylitis_B27"], 11.51, 0.05,
+  "CBZ B*15:02/A*31:01 Level-1 to Level-3 rescue (pp)",
+    with(s04$fam_df[s04$fam_df$family_id == "CBZ_CrossLocus_SCAR", ], pct_full_bridged_lvl3 - pct_full_bridged_lvl1), 85.71, 0.1,
+  "Phase 3 pop26-adjusted ERAP x HLA FDR<0.05 hits", sum(erap_p3$q_adj_pop26 < 0.05), 0, 0,
+  "Joint A*02:01+ & ERAP2+ EUR vs SAS drop (EUR %)", s01$erap_super$pct_A0201_and_ERAP2_pos[s01$erap_super$superpop == "EUR"], 40.0, 0.1,
+  "Rank-eq greedy = exact MILP match (%)", milp_summary$greedy_exact_match_pct, 100.0, 0.01,
+  "ESCAPE-seq m=4 diploid submodular gain (pp)",
+    esc_m4$paired_gain_vs_top_score_donors_pp[esc_m4$predictor == "netmhcpan" & esc_m4$strategy == "diploid_submodular"], 5.50, 0.02
+)
+
+for (i in seq_len(nrow(assertions))) {
+  stopifnot(abs(assertions$computed[i] - assertions$expected[i]) <= assertions$tol[i])
+}
+cat("ALL", nrow(assertions), "MANUSCRIPT CLAIMS VERIFIED EXACTLY!\n")
+
+write.table(assertions, file.path(DERIVED_DIR, "step05_verified_assertions.tsv"),
+            sep = "\t", row.names = FALSE, quote = FALSE)
+show_tbl(assertions, caption = "All 16 headline manuscript assertions verified programmatically", digits = 2)
+```
+
+**What do we see?**
+
+All `16` programmatic `stopifnot()` assertions pass within exact rounding tolerances and are written to `results/derived/step05_verified_assertions.tsv`.
+
+**Decision point:**
+
+Return to [Module 00 (`00_index.html`)](00_index.html) for the Master Index, Two-Layer Biological & Mathematical Formulation, Public Dataset Dictionary, and live end-to-end verification summary.

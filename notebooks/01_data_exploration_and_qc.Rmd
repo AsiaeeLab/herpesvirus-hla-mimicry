@@ -1,0 +1,455 @@
+---
+title: "01 — Raw Data Exploration, Cohort Schemas, and Quality-Control Audit"
+subtitle: "Conserved herpesvirus motifs converge on peripheral self-peptides across HLA diversity (Cell Host & Microbe)"
+author: "Amir Asiaee, Elizabeth J. Phillips, and Simon A. Mallal"
+date: "`r format(Sys.Date(), '%B %d, %Y')`"
+output:
+  html_document:
+    theme: flatly
+    toc: true
+    toc_float:
+      collapsed: false
+    toc_depth: 3
+    number_sections: true
+    code_folding: show
+    self_contained: true
+    fig_width: 9.4
+    fig_height: 5.2
+    df_print: kable
+---
+
+```{r setup, include=FALSE}
+Sys.setenv(
+  OMP_NUM_THREADS = "1",
+  MKL_NUM_THREADS = "1",
+  OPENBLAS_NUM_THREADS = "1"
+)
+
+knitr::opts_chunk$set(
+  echo = TRUE, message = FALSE, warning = FALSE,
+  fig.align = "center", dev = "png", dpi = 150
+)
+
+suppressPackageStartupMessages({
+  library(dplyr)
+  library(tidyr)
+  library(ggplot2)
+  library(patchwork)
+  library(scales)
+  library(jsonlite)
+  library(kableExtra)
+})
+
+resolve_results_dir <- function() {
+  env_res <- Sys.getenv("RESULTS_DIR", unset = "")
+  if (nzchar(env_res) && dir.exists(file.path(env_res, "chm_suite"))) return(env_res)
+  env_data <- Sys.getenv("DATA_DIR", unset = "")
+  if (nzchar(env_data) && dir.exists(file.path(env_data, "chm_suite"))) return(env_data)
+  for (cand in c("../results", "./results", "../../results", "../code-deposit/results")) {
+    if (dir.exists(file.path(cand, "chm_suite"))) return(cand)
+  }
+  "../results"
+}
+
+RESULTS_DIR <- resolve_results_dir()
+DERIVED_DIR <- file.path(RESULTS_DIR, "derived")
+dir.create(DERIVED_DIR, recursive = TRUE, showWarnings = FALSE)
+
+show_tbl <- function(x, caption = NULL, digits = 2) {
+  kbl(x, caption = caption, digits = digits, booktabs = TRUE) |>
+    kable_styling(bootstrap_options = c("striped", "hover", "condensed"),
+                  full_width = FALSE, position = "left")
+}
+
+theme_set(
+  theme_minimal(base_size = 11.5) +
+    theme(
+      plot.title       = element_text(face = "bold", size = 12.2),
+      axis.title       = element_text(size = 10.5),
+      axis.text        = element_text(size = 9.5, color = "grey20"),
+      panel.grid.minor = element_blank(),
+      legend.position  = "bottom",
+      plot.tag         = element_text(face = "bold", size = 12.5)
+    )
+)
+```
+
+# Biological Question & Exploratory Mindset
+
+Before calibrating any statistical null model or optimizing multi-peptide relays, we open every staged input table from scratch, inspect its exact dimensions (`nrow` $\times$ `ncol`), document its column semantics and physical units, check for missing values or duplicate keys, trace concrete biological nine-mers by hand, and examine raw univariate and bivariate distributions.
+
+In plain terms, we are investigating how seven lifelong human herpesviruses (`HSV-1`, `HSV-2`, `VZV`, `EBV`, `HCMV`, `HHV-6B`, and `KSHV`) connect to human peripheral tissues across two polymorphic host antigen-processing filters:
+
+1. **`ERAP1` and `ERAP2` (chromosome 5q15):** endoplasmic reticulum aminopeptidases that trim precursor peptides at their N-terminus before HLA loading.
+2. **`HLA-A`, `HLA-B`, and `HLA-C` (chromosome 6p21):** polymorphic class I presentation grooves that grip nine-amino-acid peptides (**nine-mers**) at primary anchor pockets (`P2`, `P9`) while exposing the central bulge (`P3–P8`) to CD8$^+$ T-cell receptors (`TCRs`).
+
+All paths in this report suite resolve through relative repository directories (or optional `RESULTS_DIR` / `DATA_DIR` environment variables), so the full chain knits reproducibly on any machine without workstation-specific paths.
+
+---
+
+# Raw Table Inventory, Dimensions, and Missingness Audit
+
+### Rationale / Thought
+
+Before trusting any downstream statistic, we want a bird's-eye inventory of all core staged tables entering the walkthrough chain. Specifically, we check exact row counts, column counts, `NA` totals, and duplicate keys across the HLA panel, 3D crystal structure contacts, viral isolate conservation, six-organ peripheral immunopeptidomes, multi-herpesvirus convergence, 1000 Genomes diploid populations, clinical HLA risk families, and ERAP1/ERAP2 cohorts. Any unexpected missingness or duplicate key should be caught here rather than buried inside a model.
+
+```{r schema-audit}
+table_specs <- tibble::tribble(
+  ~table_id, ~rel_path, ~biological_unit,
+  "hla_rank_eq",       "chm_suite/allele_rank_equalization_126.tsv",               "Predictor x HLA class I allotype (2 x 126)",
+  "pdb_per_structure", "chm_suite/pdb_3d_tcr_hla_contacts_per_structure.tsv",      "Crystal complex x peptide position (13 x 9)",
+  "viral_cons",        "chm_suite/viral_conservation_and_memory_summary.tsv",      "Human viral species (n = 17)",
+  "periph_organs",     "chm_suite/peripheral_atlas_by_organ.tsv",                  "Benign peripheral human organ + pooled row (n = 7)",
+  "viral_convergence", "chm_suite/multi_herpesvirus_convergence.tsv",              "Minimum convergent herpesvirus count (k = 1..6)",
+  "pop26_eq",          "chm_suite/pop26_rank_equalized.tsv",                       "1000 Genomes population (n = 26)",
+  "clinical_fams",     "chm_suite/trans_ethnic_clinical_hla_families.tsv",         "Published clinical HLA risk family (n = 8)",
+  "erap_hla_assoc",    "erap_probe/test_a_phase3_2504_erap_hla_associations.tsv",  "ERAP variant x HLA feature test (n = 744)",
+  "erap_ko_9mers",     "erap_probe/test_b_strict_9mers.tsv",                       "Isogenic ERAP1/ERAP2 MS perturbation system (n = 8)"
+)
+
+audit_rows <- lapply(seq_len(nrow(table_specs)), function(i) {
+  df <- read.delim(file.path(RESULTS_DIR, table_specs$rel_path[i]), stringsAsFactors = FALSE)
+  tibble(
+    table_id = table_specs$table_id[i],
+    biological_unit = table_specs$biological_unit[i],
+    n_rows = nrow(df),
+    n_cols = ncol(df),
+    total_na = sum(is.na(df)),
+    cols_with_na = sum(colSums(is.na(df)) > 0)
+  )
+}) |> bind_rows()
+
+show_tbl(audit_rows, caption = "Schema dimensions and missing-value audit across all nine primary staged tables", digits = 0)
+```
+
+**What do we see?**
+
+Every core table loads cleanly with exact expected dimensions: `252` rows (`2` predictors $\times$ `126` HLA allotypes) with `0` missing values, `117` crystal-position rows (`13` non-redundant structures $\times$ `9` positions, `0` `NA`), `6` peripheral organs plus pooled summary (`1` intentional `NA` for cross-organ non-additive matched sum), `6` convergence thresholds (`0` `NA`), `26` 1000 Genomes populations (`0` `NA`), `8` clinical HLA risk families (`0` `NA`), `744` ERAP-by-HLA tests (`0` `NA`), and `8` isogenic ERAP perturbation contrasts (`0` `NA`). The only other missing entries appear in `viral_conservation_and_memory_summary.tsv` (`mean_iedb_donor_response_freq` for four viral species lacking IEDB donor-response-frequency metadata, which is genuine unmeasured external metadata rather than a pipeline bug).
+
+**Decision point:**
+
+With zero structural corruption or silent `NA` leaks, we proceed to inspect each resource's column dictionary, first `10` rows (`head(10)`), univariate distributions, and concrete biological records before building any downstream model.
+
+---
+
+# Global 126-Allotype `HLA` Class I Panel & Promiscuity Discovery
+
+### Rationale / Thought
+
+Pan-allele HLA presentation predictors (`NetMHCpan 4.2` and `MHCflurry 2.2`) convert raw binding scores into `%Rank` percentiles calibrated against generic random UniProt peptides. Because our `2,097,831` nine-mer universe is enriched for structured viral and human six-mer matches, we should inspect the raw `%Rank <= 2.0%` call rates and motif information content (`kl_specificity_bits`) across `HLA-A`, `HLA-B`, and `HLA-C` *before* trusting nominal thresholds. If one locus has flatter anchor pockets (lower information content), nominal cutoffs could silently inflate its binder calls.
+
+```{r inspect-hla-panel}
+hla_eq <- read.delim(file.path(RESULTS_DIR, "chm_suite", "allele_rank_equalization_126.tsv"),
+                     stringsAsFactors = FALSE)
+
+hla_dict <- tibble::tribble(
+  ~column, ~physical_meaning_and_units,
+  "predictor",                   "Presentation predictor (netmhcpan = NetMHCpan 4.2 EL; mhcflurry = MHCflurry 2.2)",
+  "allele_std",                  "Standardized two-field classical HLA class I allele (e.g., HLA-A*02:01)",
+  "locus",                       "Classical class I locus on chr6p21 (A, B, or C)",
+  "supertype",                   "Anchor-pocket binding supertype classification",
+  "kl_specificity_bits",         "Kullback-Leibler motif information content across P1-P9 (bits; higher = stricter groove)",
+  "raw_binders_le_2pct",         "Count of 9-mers out of 2,097,831 called at nominal %Rank <= 2.0%",
+  "raw_binder_rate_pct",         "Percentage of 2,097,831 9-mers called at nominal %Rank <= 2.0% (%)",
+  "equalized_binders_top_2pct",  "Count of 9-mers retained after exact per-allotype top-2.0% rank equalization",
+  "equalized_raw_rank_cutoff",   "Nominal %Rank threshold required to hit exactly 41,957 binders for this allotype (%)"
+)
+show_tbl(hla_dict, caption = "Column dictionary for allele_rank_equalization_126.tsv")
+
+hla_net <- hla_eq |> filter(predictor == "netmhcpan")
+cat("dim(allele_rank_equalization_126.tsv):", nrow(hla_eq), "x", ncol(hla_eq),
+    "| Duplicate (predictor, allele_std) keys:", sum(duplicated(hla_eq[, c("predictor", "allele_std")])), "\n")
+show_tbl(head(hla_net, 10), caption = "First 10 HLA class I allotypes in the 126-allele global panel (NetMHCpan 4.2)")
+```
+
+Now let us plot the bivariate relationship between groove motif specificity (`kl_specificity_bits`) and raw nominal binder call rate (`raw_binder_rate_pct`), alongside the locus-level univariate distribution, across all `126` allotypes for both predictors.
+
+```{r eda-hla-promiscuity, fig.height=4.8, fig.width=9.6}
+locus_summary <- hla_eq |>
+  group_by(predictor, locus) |>
+  summarise(
+    n_allotypes = n(),
+    n_supertypes = n_distinct(supertype),
+    mean_kl_bits = mean(kl_specificity_bits),
+    median_raw_pct = median(raw_binder_rate_pct),
+    mean_raw_pct = mean(raw_binder_rate_pct),
+    iqr_raw_pct = IQR(raw_binder_rate_pct),
+    .groups = "drop"
+  )
+show_tbl(locus_summary, caption = "Exploratory locus-level motif specificity and nominal <=2.0% binder call rates")
+
+p_hla_a <- ggplot(hla_net, aes(x = kl_specificity_bits, y = raw_binder_rate_pct, color = locus)) +
+  geom_point(size = 2.3, alpha = 0.8) +
+  geom_hline(yintercept = 2.0, linetype = "dashed", color = "#0F766E", linewidth = 0.8) +
+  scale_color_manual(values = c(A = "#0072B2", B = "#009E73", C = "#D55E00")) +
+  labs(tag = "A.", title = "Groove specificity vs. raw call rate (NetMHCpan)",
+       x = "Motif information content (KL bits)", y = "Raw <=2.0% binders (% of 2.1M)", color = "HLA locus")
+
+p_hla_b <- ggplot(hla_eq, aes(x = paste0("HLA-", locus), y = raw_binder_rate_pct, fill = predictor)) +
+  geom_boxplot(alpha = 0.72, outlier.size = 1.4, width = 0.6) +
+  geom_hline(yintercept = 2.0, linetype = "dashed", color = "#0F766E", linewidth = 0.8) +
+  scale_fill_manual(values = c(netmhcpan = "#0072B2", mhcflurry = "#D55E00"),
+                    labels = c(mhcflurry = "MHCflurry 2.2", netmhcpan = "NetMHCpan 4.2")) +
+  labs(tag = "B.", title = "Raw binder inflation by HLA locus",
+       x = "HLA class I locus", y = "Raw <=2.0% binders (% of 2.1M)", fill = NULL)
+
+p_hla_a | p_hla_b
+```
+
+**What do we see?**
+
+Looking at the table and scatterplot, a major structural confounder jumps off the page immediately: `HLA-A` (`35` allotypes, mean `3.96` bits) and `HLA-B` (`62` allotypes, mean `3.95` bits) carry tight anchor motifs, whereas **`HLA-C` (`29` allotypes) averages only `2.88` KL bits** (`1.07`–`1.08` bits flatter). Consequently, nominal `<= 2.0%` cutoffs call `5.35%` of nine-mers on `HLA-C` versus `4.31%` on `HLA-B` and `3.84%` on `HLA-A` in NetMHCpan (`1.24x` `C/B`, `1.39x` `C/A`), and explode to **`10.85%` on `HLA-C` versus `5.65%` on `HLA-B` and `5.43%` on `HLA-A` in MHCflurry (`1.92x` `C/B`, `2.00x` `C/A`)**.
+
+**Decision point:**
+
+Because uncalibrated nominal thresholds systematically inflate `HLA-C` promiscuity and distort downstream cross-allele sharing and population coverage, Module `02` must apply exact per-allotype empirical rank equalization ($\tilde{R}_{a,p} \le 2.0\%$, locking every allotype to `41,957` binders) before comparing alleles or quantifying population equity.
+
+---
+
+# 13 Non-Redundant `TCR–pMHC` Crystal Structures
+
+### Rationale / Thought
+
+Our mimicry framework separates peptide anchor positions (`P2`, `P9`) from the central `TCR`-facing bulge (`P3–P8`, apex `P4–P7`). Before using that partition proteome-wide, we inspect the per-structure atomic contact audit (`< 4.5` Angstrom heavy-atom cutoff) across all `13` strictly non-redundant human class I nine-mer ternary crystal structures to verify that this division holds consistently in individual complexes—not just as an average driven by one or two structures.
+
+```{r inspect-pdb, fig.height=4.2, fig.width=9.2}
+pdb_struct <- read.delim(file.path(RESULTS_DIR, "chm_suite", "pdb_3d_tcr_hla_contacts_per_structure.tsv"),
+                         stringsAsFactors = FALSE)
+
+cat("dim(pdb_3d_tcr_hla_contacts_per_structure.tsv):", nrow(pdb_struct), "x", ncol(pdb_struct),
+    "| Unique PDB IDs:", n_distinct(pdb_struct$pdb_id),
+    "| Unique 9-mer peptides:", n_distinct(pdb_struct$peptide), "\n")
+
+pdb_per_complex <- pdb_struct |>
+  group_by(pdb_id, peptide) |>
+  summarise(
+    total_hla_contacts = sum(hla_heavy_atom_contacts),
+    total_tcr_contacts = sum(tcr_heavy_atom_contacts),
+    p3_p8_tcr_share_pct = 100 * sum(tcr_heavy_atom_contacts[position %in% 3:8]) / pmax(1, sum(tcr_heavy_atom_contacts)),
+    p2_p9_groove_share_pct = 100 * sum(hla_heavy_atom_contacts[position %in% c(2, 9)]) /
+      pmax(1, sum(hla_heavy_atom_contacts[position %in% c(2, 9)] + tcr_heavy_atom_contacts[position %in% c(2, 9)])),
+    .groups = "drop"
+  ) |>
+  arrange(desc(p3_p8_tcr_share_pct))
+
+show_tbl(head(pdb_per_complex, 13),
+         caption = "All 13 non-redundant human class I 9-mer TCR-pMHC crystal complexes (heavy-atom contacts < 4.5 A)")
+
+p_pdb_eda <- ggplot(pdb_per_complex, aes(x = p2_p9_groove_share_pct, y = p3_p8_tcr_share_pct)) +
+  geom_point(size = 3.0, color = "#0072B2", alpha = 0.85) +
+  geom_text(aes(label = pdb_id), nudge_y = -0.9, size = 3.0, check_overlap = TRUE) +
+  coord_cartesian(xlim = c(90, 101), ylim = c(85, 101)) +
+  labs(title = "Per-crystal consistency of anchor-groove vs. bulge-TCR separation",
+       x = "P2/P9 contacts facing HLA groove (%)", y = "TCR contacts falling on P3-P8 bulge (%)")
+p_pdb_eda
+```
+
+**What do we see?**
+
+Every single one of the `13` non-redundant human class I nine-mer crystal structures (`1AO7`, `1BD2`, `1MI5`, `1OGA`, `2BNR`, `2P5E`, `3GSN`, `3HG1`, `4FTV`, `5NME`, `7NME`, `8CX4`, `8GON`) shows the exact same physical geometry: `P3–P8` captures `90.2%` to `100.0%` of peptide–TCR heavy-atom contacts (per-complex median `97.5%`, pooled `95.9%`), while `P2` and `P9` direct `93.3%` to `100.0%` of their contacts into the HLA groove (per-complex median `100.0%`, pooled `99.0%`).
+
+**Decision point:**
+
+Because this physical partition is invariant across all 13 solved complexes, Module `02` will quantify position-by-position contact profiles (`Figure 1A`) and test whether zero-weighting groove anchors (`P1`, `P2`, `P9`) improves same-HLA functional TCR cross-recognition (`Figure 1B`).
+
+---
+
+# Viral Isolate Diversity & Enterovirus Serotype Hygiene Check
+
+### Rationale / Thought
+
+We hypothesize that persistent double-stranded DNA herpesviruses provide durable mimicry substrates across human populations whereas acute or error-prone RNA viruses rapidly mutate away. Let us inspect the raw `viral_conservation_and_memory_summary.tsv` table (`head(10)` plus all `17` species) and plot exact nine-mer conservation against IEDB-confirmed human CD8$^+$ T-cell epitope counts.
+
+```{r inspect-viruses, fig.height=4.5, fig.width=9.2}
+viral_df <- read.delim(file.path(RESULTS_DIR, "chm_suite", "viral_conservation_and_memory_summary.tsv"),
+                       stringsAsFactors = FALSE)
+
+cat("dim(viral_conservation_and_memory_summary.tsv):", nrow(viral_df), "x", ncol(viral_df),
+    "| Duplicate viruses:", sum(duplicated(viral_df$virus)), "\n")
+
+show_tbl(
+  viral_df |>
+    select(virus, viral_class, total_9mers, conservation_evaluated_9mers,
+           iedb_confirmed_cd8_9mers, mean_C_exact_all, mean_C_tcr_mimicry, frac_strain_universal_95pct),
+  caption = "Viral reference proteome scale, IEDB human CD8+ epitope counts, and clinical isolate conservation (n = 17)",
+  digits = 3
+)
+
+p_vir_eda <- ggplot(viral_df, aes(x = frac_strain_universal_95pct * 100, y = iedb_confirmed_cd8_9mers + 1,
+                                  color = viral_class)) +
+  geom_point(size = 3.0, alpha = 0.88) +
+  geom_text(aes(label = virus), nudge_y = 0.12, size = 3.0, check_overlap = TRUE) +
+  scale_y_log10() +
+  scale_color_manual(values = c(Keystone_Herpesvirus = "#0F766E",
+                                Persistent_Papillomavirus = "#6D28D9",
+                                Acute_or_Rapidly_Evolving_RNA = "#D55E00")) +
+  labs(title = "Strain-universal epitope conservation vs. IEDB-confirmed human CD8+ memory",
+       x = "Mimicry 9-mers conserved in >=95% of clinical isolates (%)",
+       y = "IEDB-confirmed human CD8+ 9-mer epitopes (log10 scale)", color = "Viral class")
+p_vir_eda
+```
+
+**What do we see?**
+
+The bivariate plot cleanly separates the seven human herpesviruses (`VZV`, `EBV`, `HSV1`, `KSHV`, `HHV6B`, `HCMV`, `HSV2`) into the upper-right quadrant: `90.1%` (`HSV2`) to `99.5%` (`VZV`) of mimicry nine-mers remain conserved across `>= 95%` of circulating clinical isolates (mean `95.9%`; mean P4–P8 bulge identity `99.3%`), backed by `739` IEDB-confirmed human CD8$^+$ T-cell epitopes (`359` inside mimicry pairs). By contrast, acute enteroviruses (`CVB4` `330` isolates, `EVA71` `1,048` isolates) and error-prone persistent RNA viruses (`HIV_1`, `HCV_1a`) mutate `21.5%–49.3%` of exact nine-mer windows, averaging only `71.5%` strain-universal conservation across the eight RNA comparators.
+
+**Data-hygiene note caught during raw ingestion:** When querying NCBI Virus by broad enterovirus taxon IDs (`Enterovirus B` / `Enterovirus A`), raw downloads mix heterologous serotypes (`echoviruses`, `coxsackievirus A16`) alongside true `CVB4` or `EVA71`. Restricting alignments to verified species headers with `>= 65%` overlap identity (`330` true `CVB4` and `1,048` true `EVA71` isolates) gives honest within-serotype conservation (`50.7%` and `55.2%` exact nine-mer identity) instead of cross-serotype artifacts.
+
+**Decision point:**
+
+Now that viral stability is verified, we inspect the human target side: across six healthy peripheral organs in the HLA Ligand Atlas (`PRIDE PXD019643`), how many physically eluted class I nine-mers share a central `P4–P7` core and predicted HLA allele with a conserved herpesvirus nine-mer, and how strongly do multiple co-infecting herpesviruses converge onto the same human binder bulges?
+
+---
+
+# Six-Organ Peripheral Immunopeptidomes & Multi-Herpesvirus Convergence (Figure 2)
+
+### Rationale / Thought
+
+Let us load `peripheral_atlas_by_organ.tsv` (`21,497` unique unmodified nine-mers across `13` donors and `51` mass-spectrometry runs in lung, colon, brain, pancreas, skin, and skeletal muscle) alongside `multi_herpesvirus_convergence.tsv` to inspect per-organ herpesvirus match rates and independent-lineage convergence across `k = 1..6` co-infecting herpesviruses.
+
+```{r inspect-peripheral-atlas, fig.height=4.4, fig.width=9.6}
+master <- fromJSON(file.path(RESULTS_DIR, "chm_suite", "chm_master_summary.json"))
+periph_org <- read.delim(file.path(RESULTS_DIR, "chm_suite", "peripheral_atlas_by_organ.tsv"),
+                         stringsAsFactors = FALSE)
+conv_df <- read.delim(file.path(RESULTS_DIR, "chm_suite", "multi_herpesvirus_convergence.tsv"),
+                      stringsAsFactors = FALSE)
+
+periph_six <- periph_org |>
+  filter(organ != "All six") |>
+  mutate(matched_pct = 100 * matched_ligands / distinct_ligands)
+
+periph_total_9mers <- periph_org$distinct_ligands[periph_org$organ == "All six"]
+cat("Total unique 6-organ peripheral unmodified 9-mers:", periph_total_9mers, "\n")
+
+show_tbl(
+  periph_six |>
+    select(organ, donors, runs, distinct_ligands, matched_ligands, matched_pct, exact_el, el_filtered),
+  caption = "Six healthy peripheral human organs in HLA Ligand Atlas (PXD019643): eluted 9-mers and herpesvirus P4-P7 + HLA overlap"
+)
+
+show_tbl(
+  conv_df |>
+    select(min_convergent_herpesviruses, obs_human_dense_bulges, ind_lineage_null_dense_mean,
+           ind_lineage_enrichment_dense, ind_lineage_z_dense),
+  caption = "Multi-herpesvirus convergence onto rank-equalized human binder P4-P7 bulges vs. independent-lineage null"
+)
+
+p_org <- ggplot(periph_six, aes(x = reorder(organ, matched_pct), y = matched_pct)) +
+  geom_col(fill = "#0072B2", width = 0.68) +
+  geom_text(aes(label = sprintf("%.1f%% (%s)", matched_pct, scales::comma(matched_ligands))),
+            hjust = -0.08, size = 3.1, fontface = "bold") +
+  coord_flip() +
+  scale_y_continuous(limits = c(0, 19.5)) +
+  labs(tag = "A.", title = "Herpesvirus-matched peripheral 9-mers",
+       x = NULL, y = "Matched eluted 9-mers (%)")
+
+p_conv <- ggplot(conv_df, aes(x = min_convergent_herpesviruses, y = ind_lineage_enrichment_dense)) +
+  geom_hline(yintercept = 1.0, linetype = "dashed", color = "grey60") +
+  geom_line(color = "#0F766E", linewidth = 1.1) +
+  geom_point(color = "#0F766E", size = 2.8) +
+  scale_x_continuous(breaks = 1:6) +
+  labs(tag = "B.", title = "Multi-herpesvirus motif convergence",
+       x = "Minimum sharing herpesviruses (>= k)", y = "Observed / independent-lineage ratio")
+
+p_org | p_conv
+```
+
+**What do we see?**
+
+Across all six healthy peripheral organs (`21,497` unique unmodified nine-mers total), **`10.6%` (Pancreas, `358 / 3,378`) to `14.0%` (Muscle, `357 / 2,550`)** of physically eluted self nine-mers match a conserved herpesvirus `P4–P7` core and predicted HLA allele (`Lung 11.5%`, `Colon 12.8%`, `Brain 11.9%`, `Skin 13.2%`). At the motif level, independent-lineage convergence rises monotonically with species multiplicity, reaching **`1.16x` (`8,229` motifs, `z = +20.0`)** at `>= 5` herpesviruses and **`1.32x` (`3,384` motifs, `z = +20.9`)** at `>= 6` herpesviruses.
+
+**Decision point:**
+
+Having verified both conserved viral inputs and six-organ peripheral human targets, we next inspect global `1000 Genomes` diploid `HLA` and `ERAP1/ERAP2` cohort structure before moving into structural calibration (`Module 02`), trans-ethnic clinical risk regimes (`Module 04`), and relay optimization (`Module 05`).
+
+---
+
+# `1000 Genomes` Diploid `HLA` & `ERAP1/ERAP2` Cohort Structure
+
+### Rationale / Thought
+
+Finally, before evaluating global population coverage or trans-ethnic clinical risk sets, we inspect the raw sample sizes across all `26` `1000 Genomes` populations (`N = 2,693` diploid HLA-typed donors) and compare continental `HLA-A*02:01` and functional `ERAP2` carriage across the `2,504` unrelated Phase 3 donors carrying both chromosome 6p21 HLA and chromosome 5q15 ERAP genotypes.
+
+```{r inspect-1000g, fig.height=5.2, fig.width=9.6}
+pop26 <- read.delim(file.path(RESULTS_DIR, "chm_suite", "pop26_rank_equalized.tsv"), stringsAsFactors = FALSE)
+erap_super <- read.delim(file.path(RESULTS_DIR, "erap_probe", "test_a_phase3_2504_joint_hla_erap_profiles.tsv"),
+                         stringsAsFactors = FALSE)
+
+cat("dim(pop26_rank_equalized.tsv):", nrow(pop26), "x", ncol(pop26),
+    "| Total diploid HLA donors:", sum(pop26$n_donors), "\n")
+cat("Phase 3 unrelated ERAP+HLA overlapped donors:", erap_super$n[erap_super$superpop == "ALL"], "\n")
+
+show_tbl(head(pop26, 10), caption = "First 10 populations in pop26_rank_equalized.tsv")
+
+p_pop <- ggplot(pop26, aes(x = reorder(population, n_donors), y = n_donors, fill = region)) +
+  geom_col(width = 0.72) +
+  coord_flip() +
+  scale_fill_manual(values = c(AFR = "#D97706", AMR = "#6D28D9", EAS = "#009E73", EUR = "#0072B2", SAS = "#9F1239")) +
+  labs(tag = "A.", title = "Sample sizes across all 26 1000G populations",
+       x = "Population", y = "Diploid donors (total N = 2,693)", fill = "Superpopulation") +
+  theme(axis.text.y = element_text(size = 8))
+
+p_erap_eda <- erap_super |>
+  filter(superpop != "ALL") |>
+  mutate(superpop = factor(superpop, levels = c("EUR", "AMR", "AFR", "EAS", "SAS"))) |>
+  select(superpop, `HLA-A*02:01+` = pct_A0201, `A*02:01+ & ERAP2+` = pct_A0201_and_ERAP2_pos) |>
+  pivot_longer(-superpop, names_to = "genotype_gate", values_to = "pct") |>
+  ggplot(aes(x = superpop, y = pct, fill = genotype_gate)) +
+  geom_col(position = position_dodge(width = 0.72), width = 0.65) +
+  scale_fill_manual(values = c("HLA-A*02:01+" = "#0072B2", "A*02:01+ & ERAP2+" = "#0F766E")) +
+  labs(tag = "B.", title = "Raw continental A*02:01 & ERAP2+ carriage",
+       x = "Superpopulation", y = "Carriers (% of Phase 3 donors)", fill = NULL)
+
+p_pop | p_erap_eda
+```
+
+**What do we see?**
+
+Every one of the `26` populations is well-powered (`61` to `130` diploid donors per population, total `N = 2,693`), and the raw exploratory barplot in Panel B reveals a stark ancestry cliff before any modeling: `HLA-A*02:01` carriage plunges from `46.5%` in Europeans to `6.7%` in South Asians, and requiring **both** `HLA-A*02:01+` and functional `ERAP2+` (`rs2248374` A-allele) drops joint carriage nearly **nine-fold from `40.0%` in Europeans to `4.5%` in South Asians**.
+
+**Decision point:**
+
+This raw genotype asymmetry motivates Modules `04` and `05`: we must quantify single-pair `HLA-A*02:01` population cliffs under exact rank equalization, test whether chromosome 5q15 `ERAP` and chromosome 6p21 `HLA` segregate independently within populations, and evaluate compact multi-peptide relays across global diploid genotypes.
+
+---
+
+# Saving Validated Step-01 Exploration Artifacts
+
+### Rationale / Thought
+
+To enforce strict sequential reproducibility (`01` $\to$ `02` $\to$ `04` $\to$ `05` $\to$ `00_index`), we serialize our audited cohort inventory (`step01_cohort_inventory.tsv`) and validated R data bundle (`step01_validated_tables.rds`) into `results/derived/`.
+
+```{r save-step01}
+cohort_inventory <- tibble(
+  resource = c("9-mer TCR-pMHC crystal structures", "Scored 9-mer universe", "Global HLA class I panel",
+               "1000G diploid HLA donors", "1000G Phase 3 HLA+ERAP donors",
+               "Benign 6-organ peripheral MS 9-mers", "Clone-verified divergent TCR pairs"),
+  count = c(
+    n_distinct(pdb_struct$pdb_id),
+    master$module_1b_rank_equalization_netmhcpan$n_peptides,
+    nrow(hla_net),
+    sum(pop26$n_donors),
+    erap_super$n[erap_super$superpop == "ALL"],
+    periph_total_9mers,
+    1307L
+  )
+)
+
+write.table(cohort_inventory, file.path(DERIVED_DIR, "step01_cohort_inventory.tsv"),
+            sep = "\t", row.names = FALSE, quote = FALSE)
+saveRDS(
+  list(hla_eq = hla_eq, pdb_struct = pdb_struct, viral_df = viral_df,
+       periph_org = periph_org, conv_df = conv_df, pop26 = pop26, erap_super = erap_super),
+  file.path(DERIVED_DIR, "step01_validated_tables.rds")
+)
+
+show_tbl(cohort_inventory, caption = "Saved Step-01 validated cohort inventory passed to Module 02", digits = 0)
+```
+
+**What do we see?**
+
+All seven cohort-scale denominators (`13` non-redundant crystals, `2,097,831` nine-mers, `126` HLA allotypes, `2,693` diploid HLA donors, `2,504` Phase 3 HLA+ERAP donors, `21,497` six-organ peripheral MS nine-mers, and `1,307` clone-verified divergent TCR pairs) are saved cleanly to `results/derived/`.
+
+**Decision point:**
+
+Proceed to [Module 02 (`02_structural_geometry_rank_calibration_and_conservation.html`)](02_structural_geometry_rank_calibration_and_conservation.html) to analyze 3D atomic contact geometry, verify same-HLA TCR cross-recognition, calibrate per-allotype empirical rank equalization, and reproduce Manuscript Figure 1.

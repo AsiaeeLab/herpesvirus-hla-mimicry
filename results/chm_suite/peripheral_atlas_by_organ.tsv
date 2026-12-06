@@ -1,0 +1,8 @@
+organ	donors	runs	distinct_ligands	matched_ligands	exact_el	el_filtered	expression_specimens	expression_observations
+Brain	11	11	5103	605	3652	774	7	245
+Colon	7	7	7401	949	6080	843	5	260
+Lung	11	11	15974	1841	12628	2017	7	509
+Muscle	7	7	2550	357	2114	258	5	139
+Pancreas	6	6	3378	358	2457	414	4	211
+Skin	9	9	3040	400	2677	200	7	135
+All six	13	51	21497	NA	15707	3419	35	1499

@@ -1,0 +1,3 @@
+predictor	donors_tissue_specimens	strictly_8mer_disjoint_positive_observations	training_filter	random_decoys_auroc_sequence_only	random_decoys_auroc_plus_expression	random_decoys_expression_gain	expression_matched_decoys_auroc_sequence_only	expression_matched_decoys_auroc_plus_expression	expression_matched_decoys_expression_gain
+netmhcpan	35	1499	NetMHCpan EL-positive 8-mer and exact EL/background/BA exclusions	0.845182801431775	0.8918745474523597	0.04669174602058468	0.8456081683986789	0.8406709654334822	-0.00493720296519673
+mhcflurry	35	1499	NetMHCpan EL-positive 8-mer and exact EL/background/BA exclusions	0.8353657608519087	0.880826799810058	0.045461038958149236	0.8371482255682129	0.8312041249647864	-0.005944100603426539

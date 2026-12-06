@@ -1,0 +1,11 @@
+predictor	rung_id	rung_description	n_multi_source_pairs	n_homology_clusters	hla_replacement_burden	cond_union_ratio	family_boot_ci_low	family_boot_ci_high	two_sided_mc_p
+netmhcpan	rung1_all_pairs	All compatible 9-mer pairs	7967	15	0.12537995829879167	0.9271608146596858	0.9269537125131804	1.027929466517387	0.002
+netmhcpan	rung2_unique_source_peptides	Unique single-gene & single-viral-protein peptides	4316	9	0.10133088328306736	0.9421389484869901	0.9420062804194504	1.0284636555586897	0.002
+netmhcpan	rung3_nonoverlapping_ge9	Strictly non-overlapping windows (|Δpos| >= 9 in both proteins)	3450	7	0.08217026969931696	0.9928728119264002	0.9833820740540257	1.0409555880297352	0.002
+netmhcpan	rung4_distant_ge30_dH6	Distant (>=30 aa) & sequence-divergent (d_H >= 6) windows	2957	5	0.06782452790309532	0.9986435986575958	0.9651934796611008	1.0275663443735856	0.428
+netmhcpan	rung5_nonhomologous_12supertypes	Homology-deduplicated + distant (d_H >= 6) + 12 HLA supertypes	5	4	0.006289308176100629	0.9436397984886651	0.709013484740951	1.0691025837027976	0.786
+mhcflurry	rung1_all_pairs	All compatible 9-mer pairs	19220	27	0.12926432457166098	0.9349482383004044	0.9347481732592113	1.0180665684307013	0.002
+mhcflurry	rung2_unique_source_peptides	Unique single-gene & single-viral-protein peptides	10869	23	0.10464207954526568	0.9440516360417364	0.9439611130072886	0.988262682930938	0.002
+mhcflurry	rung3_nonoverlapping_ge9	Strictly non-overlapping windows (|Δpos| >= 9 in both proteins)	8785	15	0.08384950884594976	0.9947463758095849	0.951682533034877	1.0001807293996343	0.002
+mhcflurry	rung4_distant_ge30_dH6	Distant (>=30 aa) & sequence-divergent (d_H >= 6) windows	7486	12	0.06907587932183111	0.9981041405980003	0.9290822951462944	0.9981874034628876	0.126
+mhcflurry	rung5_nonhomologous_12supertypes	Homology-deduplicated + distant (d_H >= 6) + 12 HLA supertypes	15	11	0.0033200531208499337	0.9267570791182578	0.8465301360267546	0.9838879633113827	0.042

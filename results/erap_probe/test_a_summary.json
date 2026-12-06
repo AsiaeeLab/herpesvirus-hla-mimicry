@@ -1,0 +1,50 @@
+{
+  "phase3_unrelated_2504": {
+    "cohort": "phase3_2504",
+    "n_donors": 2504,
+    "n_tests": 744,
+    "n_fdr05_global": 54,
+    "n_fdr05_adj_superpop": 0,
+    "n_fdr05_adj_pop26": 0,
+    "n_fdr01_global": 32,
+    "n_fdr01_adj_pop26": 0,
+    "max_r2_global": 0.031508861540963405,
+    "max_r2_adj_pop26": 0.0045206265770175984,
+    "chi2_superpop_erap2_null": {
+      "chi2": 23.92349365975122,
+      "p": 8.274521569290301e-05
+    },
+    "chi2_superpop_hap10_carrier": {
+      "chi2": 253.61886531409297,
+      "p": 1.0812498265154585e-53
+    },
+    "chi2_superpop_no_k528": {
+      "chi2": 16.08016809626875,
+      "p": 0.002913455117783903
+    }
+  },
+  "nygc3202_overlap_2568": {
+    "cohort": "nygc_2568",
+    "n_donors": 2568,
+    "n_tests": 736,
+    "n_fdr05_global": 61,
+    "n_fdr05_adj_superpop": 0,
+    "n_fdr05_adj_pop26": 0,
+    "n_fdr01_global": 35,
+    "n_fdr01_adj_pop26": 0,
+    "max_r2_global": 0.030731310885190113,
+    "max_r2_adj_pop26": 0.004028137464654277,
+    "chi2_superpop_erap2_null": {
+      "chi2": 24.000998971814518,
+      "p": 7.983794165313854e-05
+    },
+    "chi2_superpop_hap10_carrier": {
+      "chi2": 254.30694240498906,
+      "p": 7.685630054910078e-54
+    },
+    "chi2_superpop_no_k528": {
+      "chi2": 15.81412255747921,
+      "p": 0.003278999562734287
+    }
+  }
+}

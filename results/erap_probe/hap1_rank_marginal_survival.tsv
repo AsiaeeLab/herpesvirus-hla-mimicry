@@ -1,0 +1,2 @@
+proteins	observed_pct	independent_pct	delta_pp	ci_low_pp	ci_high_pp	audit_ci_low_pp	audit_ci_high_pp	rank1_survival_pct	rank2_survival_pct	rank3_survival_pct
+970	67.42268041237114	69.89282777073498	-2.470147358363839	-4.142729805746408	-0.7886203492379067	-4.13	-0.76	41.95876288659794	32.371134020618555	23.298969072164947

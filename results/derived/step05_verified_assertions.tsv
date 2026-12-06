@@ -1,0 +1,17 @@
+claim	computed	expected	tol
+13 non-redundant 9-mer TCR-pMHC crystal structures	13	13	0
+P3-P8 share of TCR atomic contacts (%)	95.8671847403744	95.9	0.1
+P2/P9 HLA groove contact fraction (%)	98.955007256894	99	0.1
+NetMHCpan raw HLA-C / HLA-B binder ratio	1.2406198457496	1.24	0.01
+MHCflurry raw HLA-C / HLA-B binder ratio	1.91636379731305	1.92	0.01
+Keystone herpesvirus mean TCR-bulge identity (%)	99.2618772961737	99.3	0.1
+Peripheral 6-organ eluted 9-mers (PXD019643)	21497	21497	0
+Rank-equalized human binder bulges hit by >=5 herpesviruses	8229	8229	0
+Rank-eq single A*02:01 EUR coverage (%)	56.7136690447609	56.7	0.1
+Rank-eq single A*02:01 SAS coverage (%)	29.5913925381096	29.6	0.1
+AS B*27:05/04 pocket-sharing enrichment	11.5129893265745	11.51	0.05
+CBZ B*15:02/A*31:01 Level-1 to Level-3 rescue (pp)	85.7142857142857	85.71	0.1
+Phase 3 pop26-adjusted ERAP x HLA FDR<0.05 hits	0	0	0
+Joint A*02:01+ & ERAP2+ EUR lower bound (%)	39.3638170974155	39.36	0.1
+Rank-eq greedy = exact MILP match (%)	100	100	0.01
+ESCAPE-seq m=4 diploid submodular gain (pp)	5.49648749213759	5.5	0.02

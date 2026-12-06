@@ -1,0 +1,2 @@
+herpes_species	rna_sets	herpes_all_window_pct	rna_all_window_pct	central_mean_pct	anchor_mean_pct	species_mean_above_threshold_pct	epitope_records	distinct_epitopes	associated_records	audit_distinct_associated	audit_perfect_records	audit_evaluable_records	audit_species_mean_perfect_pct
+7	9	99.15351807426791	95.82051791195289	99.26187729617365	99.27081959159085	95.87492982057515	739	689	359	331	40382	51508	79.41

@@ -1,0 +1,51 @@
+# Conserved herpesvirus motifs converge on peripheral self-peptides across HLA diversity
+
+Reproducible Python pipeline, compact derived summary tables, automated unit tests, publication figures, and sequential exploratory R Markdown walkthrough suite accompanying:
+
+**Amir Asiaee<sup>1,2,\*</sup>, Elizabeth J. Phillips<sup>3,4</sup>, and Simon A. Mallal<sup>3,4,\*</sup>**  
+<sup>1</sup>Department of Biostatistics, Vanderbilt University Medical Center, Nashville, TN, USA  
+<sup>2</sup>Department of Biomedical Informatics, Vanderbilt University Medical Center, Nashville, TN, USA  
+<sup>3</sup>Division of Infectious Diseases, Department of Medicine, Vanderbilt University Medical Center, Nashville, TN, USA  
+<sup>4</sup>Institute for Immunology and Infectious Diseases, Murdoch University, Murdoch, WA, Australia  
+<sup>\*</sup>Co-corresponding authors; Lead contact: `amir.asiaeetaheri@vumc.org`
+
+Repository: https://github.com/AsiaeeLab/herpesvirus-hla-mimicry
+
+---
+
+## Study Overview
+
+1. **Three-dimensional TCR–pMHC geometry, per-allotype rank equalization, and herpesvirus conservation (`Figure 1`):** Across 13 non-redundant human class I nine-mer TCR–pMHC crystal structures, 95.9% of pooled peptide–TCR heavy-atom contacts (< 4.5 Å) map to the central P3–P8 bulge, whereas 99.0% of P2 and P9 intermolecular contacts engage polymorphic HLA groove pockets. Contact-weighted physicochemical scoring reaches 0.897 AUROC across 833 paired-chain CDR3αβ pairs and quadruples top-0.1% same-HLA enrichment on 127 natural human–pathogen pairs (63.0× vs. 15.6×). Across 2,097,831 nine-mers and 126 global HLA class I allotypes, per-allotype empirical rank equalization (top 2.0%, 41,957 binders per allotype) removes 1.24×–2.00× HLA-C binder inflation, and seven human herpesviruses retain 99.3% mean P4–P8 TCR-facing sequence identity across clinical isolates (739 IEDB-confirmed CD8<sup>+</sup> epitopes).
+2. **Six-organ peripheral ligand overlap and multi-herpesvirus convergence (`Figure 2`):** Across 21,497 unmodified HLA class I nine-mers eluted from six healthy peripheral organs in the HLA Ligand Atlas (PRIDE PXD019643: lung, colon, brain, pancreas, skin, and skeletal muscle), 10.6%–14.0% per organ share a central P4–P7 core and predicted HLA allele with a conserved herpesvirus nine-mer. Shared *Herpesviridae* homology focuses ≥ 5 co-infecting herpesviruses onto 8,229 rank-equalized human binder bulges (1.16×, *z* = +20.0) and ≥ 6 species onto 3,384 motifs (1.32×, *z* = +20.9).
+3. **Continental HLA-A\*02:01 cliffs and two clinical bridging regimes (`Figure 3` & `Table 1`):** Across 2,693 diploid 1000 Genomes donors (26 populations), anchoring follow-up on a single *HLA-A\*02:01* pair drops lower-bound diploid coverage from 56.7% in Europeans to 29.6% in South Asians (−27.1 percentage points). Across eight clinical HLA class I risk sets, shared-pocket families co-present identical viral–self pairs (2.0×–12.0× enrichment, 95.6%–100.0% Level 1 bridging), whereas divergent cross-locus sets are bridged (85.7%–99.0%) by up to three nonoverlapping pairs from the same proteins.
+4. **Weakly correlated ERAP1/ERAP2 perturbation, submodular relays, and 50-HLA validation (`Figures 4–6`):** Nonoverlapping sibling windows (≥ 9–30 residues apart) restore near-independent HLA unions (0.982–0.999) and exhibit weakly correlated abundance fold-changes across four isogenic *ERAP1*/*ERAP2* perturbation MS cohorts (ICC = −0.057 to +0.093), mitigating continental cliffs where joint *HLA-A\*02:01* and functional *ERAP2* carriage drops from 40.0% in Europeans to 4.5% in South Asians. Exact binary MILP confirms 100.0% greedy optimality under rank equalization (mean 2.73 pairs for full diploid union reach), and blinded four-peptide selection in 50-HLA human-cell ESCAPE-seq lifts genotype-projected diploid coverage from 75.1% to 80.6% (+5.50 percentage points, *p* < 10<sup>−3</sup>) over peak-score ranking.
+
+---
+
+## Quick Verification & Sequential R Markdown Suite
+
+1. **Run automated unit and reproducibility tests (`pytest`, zero external downloads required):**
+   ```bash
+   PYTHONDONTWRITEBYTECODE=1 PYTHONPATH=. python3 -m pytest -q tests
+   ```
+
+2. **Render the 5-part sequential exploratory and reproducibility R Markdown suite (`01`, `02`, `04`, `05` → `00_index`):**
+   ```bash
+   make eda
+   ```
+   - [notebooks/00_index.Rmd](notebooks/00_index.Rmd) (`00_index.html`): Master index and end-to-end summary
+   - [notebooks/01_data_exploration_and_qc.Rmd](notebooks/01_data_exploration_and_qc.Rmd) (`01_data_exploration_and_qc.html`): Input datasets, six-organ peripheral ligand inventory, QC, and allele-panel checks
+   - [notebooks/02_structural_geometry_rank_calibration_and_conservation.Rmd](notebooks/02_structural_geometry_rank_calibration_and_conservation.Rmd): TCR–pMHC contacts, rank equalization, and clinical isolate conservation
+   - [notebooks/04_transethnic_hla_families_and_diploid_cliffs.Rmd](notebooks/04_transethnic_hla_families_and_diploid_cliffs.Rmd): Continental coverage cliffs and eight clinical HLA risk sets
+   - [notebooks/05_erap_independence_submodular_relays_and_validation.Rmd](notebooks/05_erap_independence_submodular_relays_and_validation.Rmd): ERAP1/ERAP2 perturbation correlations, MILP relays, and ESCAPE-seq validation
+
+3. **Full end-to-end raw rebuild (optional; requires public archives and academic NetMHCpan 4.2 binary):**
+   ```bash
+   ./run_all.sh
+   ```
+
+---
+
+## License
+
+Source code is released under the [MIT License](LICENSE). Public datasets remain governed by their originating repository licenses (RCSB PDB, UniProt CC-BY 4.0, HPA CC-BY 4.0, 1000 Genomes, IEDB, PRIDE CC-BY 4.0, and DTU Health Tech academic license for NetMHCpan).

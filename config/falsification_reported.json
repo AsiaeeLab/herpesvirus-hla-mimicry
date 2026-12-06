@@ -1,0 +1,16 @@
+{
+  "source": "falsify_16_keystone.md, 2026-12-03",
+  "named_lvl3": {
+    "CTX_SCAR_B_Pocket": 4, "T1D_Islet_ClassI": 0, "Myositis_Behcet_Birdshot_ERAP": 1,
+    "CBZ_CrossLocus_SCAR": 6, "Ankylosing_Spondylitis_B27": 652, "Allopurinol_Abacavir_B58": 609
+  },
+  "fixed_panel_projection": {
+    "n_panels": 2871, "n_reusing_peptide": 880, "deduplicated_pct": 22.34,
+    "dependence_lower_pct": 19.05, "dependence_upper_pct": 25.24
+  },
+  "audit_ci_pp": {"driver_gene": [2.24,9.44], "driver_mutation": [-0.575,1.268], "hap1": [-4.13,-0.76]},
+  "conservation": {"species_peptide_records":51508,"perfect_records":40382,"species_mean_perfect_pct":79.41,
+    "distinct_epitopes":689,"distinct_associated_epitopes":331,"all_window_herpes_pct":99.15,"all_window_rna_pct":95.82},
+  "transfer": {"single_choice_sources":134750,"all_sources":155475,"max_pp":0.4990,"two_or_more_pp":3.744,"three_or_more_pp":5.575},
+  "tissue_archive_absent": {"genes":675,"peak_pct":1.71,"diploid_pct":1.55}
+}

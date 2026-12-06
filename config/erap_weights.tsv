@@ -1,0 +1,41 @@
+# Per-residue N-terminal trimming weights used by SPEC.md 4.1. Frozen with SPEC.md.
+# w_erap1: initial rate of removal of residue X from X-SIINFEKL by purified recombinant human
+#          ERAP1 (100 uM peptide, 3.5 ug/ml enzyme, 37 C), divided by the Leu rate of
+#          133.3 pmol/min. Source PMID 19828632, Figure 1B; values read off the figure.
+# w_erap2: rate on X-ACC single-residue fluorogenic substrates below K_M (so proportional to
+#          k_cat/K_M), divided by the Arg-ACC rate. Source PMID 21314638, Figure 1A; values
+#          read off the figure. 0.005 is the assay's resolution floor, not a measured zero:
+#          that study puts the gap between a good and an unprocessed substrate at ~200-fold.
+# v_cterm: rate of removal of the N-terminal residue from RYWANATRS-X by purified ERAP1,
+#          normalized to the Ile value, i.e. how the C-terminal anchor modulates trimming of the
+#          far end of the peptide. Source PMID 16286653, Figure 3; figure read. Used only by the
+#          secondary functional T'(h) in SPEC.md 4.5. C was not assayed; it is set to the median of
+#          the 19 measured values.
+# class_erap1 / class_erap2: the coarse fallback. ERAP1 cut points on the w_erap1 scale are
+#          favorable >= 0.25, refractory <= 0.07. ERAP2 classes follow its measured rank order.
+# basis: measured = the residue was assayed in the cited experiment; imputed = it was not, and
+#          the note column says exactly how the value was obtained.
+#
+# ERAP1: 16 of 20 residues measured on a peptide substrate. A, C, F, Q were not.
+# ERAP2: 19 of 20 residues assayed, but NONE on a peptide substrate; C was not assayed at all.
+residue	w_erap1	basis_erap1	class_erap1	w_erap2	basis_erap2	class_erap2	v_cterm	basis_cterm	note
+L	1.000	measured	favorable	0.028	measured	neutral	0.880	measured	ERAP1 reference residue, 133.3 pmol/min
+M	0.615	measured	favorable	0.064	measured	neutral	0.780	measured	
+F	0.500	imputed	favorable	0.005	measured_floor	refractory	0.720	measured	ERAP1 value = (F/M ratio 0.81 from PMID 18987748 Fig 2) x (M = 0.615); alternative 0.26 is sensitivity S4b
+A	0.500	imputed	favorable	0.005	measured_floor	refractory	0.790	measured	ERAP1 value = (A/M ratio 0.81 from PMID 18987748 Fig 2) x (M = 0.615); alternative 0.26 is sensitivity S4b
+I	0.327	measured	favorable	0.005	measured_floor	refractory	1.000	measured	
+Y	0.327	measured	favorable	0.012	measured	refractory	0.730	measured	ERAP2 value at the figure's resolution limit
+W	0.244	measured	neutral	0.005	measured_floor	refractory	0.620	measured	
+K	0.210	measured	neutral	0.156	measured	favorable	0.020	measured	
+S	0.166	measured	neutral	0.005	measured_floor	refractory	0.560	measured	
+V	0.146	measured	neutral	0.005	measured_floor	refractory	0.880	measured	
+H	0.132	measured	neutral	0.015	measured	refractory	0.080	measured	ERAP2 value at the figure's resolution limit
+R	0.093	measured	neutral	1.000	measured	favorable	0.040	measured	ERAP2 reference residue
+T	0.093	measured	neutral	0.005	measured_floor	refractory	0.490	measured	
+N	0.078	measured	neutral	0.005	measured_floor	refractory	0.320	measured	
+G	0.068	measured	refractory	0.005	measured_floor	refractory	0.260	measured	
+P	0.064	measured	refractory	0.005	measured_floor	refractory	0.420	measured	not zero on a peptide, though Pro-ACC is not hydrolyzed at all
+E	0.064	measured	refractory	0.005	measured_floor	refractory	0.480	measured	
+D	0.029	measured	refractory	0.005	measured_floor	refractory	0.290	measured	lowest ERAP1 value of the 16 measured
+C	0.750	imputed	favorable	0.005	imputed	refractory	0.490	imputed	no enzyme measurement in any source, for either enzyme; ERAP1 value from the cell-surface assay of PMID 19828632 Fig 2A (MFI 1167/1550)
+Q	0.160	imputed	neutral	0.015	measured	refractory	0.490	measured	ERAP1 value from the same cell assay (MFI 242/1550); the S1-pocket value would be 0.055

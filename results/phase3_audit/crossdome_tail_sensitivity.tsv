@@ -1,0 +1,5 @@
+background	n	background_supported_positives	contact	unweighted	both	paired_p
+pooled	127	126	8	2	1	0.0703125
+hla_proportions	127	126	3	0	0	0.25
+hla_proportions_common_support	126	126	3	0	0	0.25
+paired_same_study	44	126	6	1	0	0.125

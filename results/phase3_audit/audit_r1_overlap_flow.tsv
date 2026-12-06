@@ -1,0 +1,12 @@
+predictor	stage_id	stage_description	n_total_source_pairs	n_singleton_source_pairs	n_multi_source_pairs	n_molecular_pairs	cond_union_ratio	deficit	two_sided_mc_p	multi_pairs_dropped_from_prev	attenuation_vs_stage1_pct	attenuation_vs_stage2_pct
+netmhcpan	stage1_all_compatible	All compatible 9-mer pairs	32679	24712	7967	48238	0.9271608146596858	0.0728391853403142	0.002	0	0.0	
+netmhcpan	stage2_uniquely_mapped	Uniquely mapped single-gene & single-viral-protein	21462	17146	4316	29058	0.9421389484869901	0.05786105151300991	0.002	3651	20.563291252262758	0.0
+netmhcpan	stage3_nonoverlapping	Strictly non-overlapping (|Δpos| >= 9)	21462	18012	3450	26594	0.9928728119264002	0.0071271880735997994	0.002	866	90.21517327479619	87.6822354809828
+netmhcpan	stage4_distant_divergent	Distant (>= 30 aa) & sequence-divergent (d_H >= 6)	21462	18505	2957	25557	0.9986435986575958	0.0013564013424042232	0.428	493	98.13781368357301	97.65576098785685
+mhcflurry	stage1_all_compatible	All compatible 9-mer pairs	55779	36559	19220	107794	0.9349482383004044	0.06505176169959559	0.002	0	0.0	
+mhcflurry	stage2_uniquely_mapped	Uniquely mapped single-gene & single-viral-protein	37852	26983	10869	62741	0.9440516360417364	0.055948363958263636	0.002	8351	13.994083332240558	0.0
+mhcflurry	stage3_nonoverlapping	Strictly non-overlapping (|Δpos| >= 9)	37852	29067	8785	52571	0.9947463758095849	0.005253624190415085	0.002	2084	91.92393249136596	90.60986985368476
+mhcflurry	stage4_distant_divergent	Distant (>= 30 aa) & sequence-divergent (d_H >= 6)	37852	30366	7486	49171	0.9981041405980003	0.0018958594019996555	0.126	1299	97.08561405184598	96.61141225967943
+measured_monoallelic_ms	all_unique_protein_9mers	Measured human ligands (all_unique_protein_9mers)	8821	0	8821	85737	0.9681152894902834	0.03188471050971664	0.002	0		
+measured_monoallelic_ms	nonoverlapping_ge9_dH6	Measured human ligands (nonoverlapping_ge9_dH6)	8704	0	8704	85737	0.9769131873754922	0.023086812624507846	0.002	0		
+measured_monoallelic_ms	distant_ge30_dH6	Measured human ligands (distant_ge30_dH6)	8446	0	8446	85737	0.980808564724018	0.019191435275981994	0.002	0		
